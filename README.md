@@ -6,7 +6,7 @@
 
 **Turn raw schemas and legacy data into tested, containerized, production-ready APIs in seconds.**
 
-[![CI](https://github.com/creova-gif/api-gen/actions/workflows/ci.yml/badge.svg)](https://github.com/creova-gif/api-gen/actions)
+[![CI](https://github.com/creova-gif/datapi/actions/workflows/ci.yml/badge.svg)](https://github.com/creova-gif/datapi/actions)
 [![Python Version](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![OpenAPI 3.1](https://img.shields.io/badge/OpenAPI-3.1.0-6BA539.svg?logo=openapi-initiative&logoColor=white)](https://spec.openapis.org/oas/v3.1.0)
@@ -60,8 +60,8 @@ Existing "database-to-API" tools (Hasura, PostgREST) fail in enterprise workflow
 datapi requires Python 3.10+ and has **zero third-party dependencies** for the core generator:
 
 ```bash
-git clone https://github.com/creova-gif/api-gen.git
-cd api-gen
+git clone https://github.com/creova-gif/datapi.git
+cd datapi
 ```
 
 *(Optional: install globally via pip)*
