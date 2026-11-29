@@ -18,7 +18,7 @@
    * **1-Click Export:** Download clean code or copy cURL/fetch snippets with zero vendor lock-in.
 3. **Tech Stack & Distribution:**
    * Standalone, zero-build client app (`datapi/studio/index.html`) using Tailwind CSS, vanilla ES2022 JavaScript, and standard browser Web APIs.
-   * Bundled directly into the `api-gen` Python distribution (`python3 datapi.py studio`) and hostable statically on GitHub Pages, Vercel, or Cloud Run.
+   * Bundled directly into the `datapi` Python distribution (`python3 datapi.py studio`) and hostable statically on GitHub Pages, Vercel, or Cloud Run.
 
 ---
 

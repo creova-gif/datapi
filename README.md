@@ -6,7 +6,7 @@
 
 **Deterministic zero-dependency Python compiler that turns raw datasets into tested FastAPI services, OpenAPI 3.1 contracts, typed Python/TypeScript SDKs, DuckDB analytics, and secret-hardened GCP/AWS Terraform.**
 
-[![CI](https://github.com/creova-gif/api-gen/actions/workflows/ci.yml/badge.svg)](https://github.com/creova-gif/api-gen/actions/workflows/ci.yml)
+[![CI](https://github.com/creova-gif/datapi/actions/workflows/ci.yml/badge.svg)](https://github.com/creova-gif/datapi/actions)
 [![Python Version](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![OpenAPI 3.1](https://img.shields.io/badge/OpenAPI-3.1.0-6BA539.svg?logo=openapi-initiative&logoColor=white)](https://spec.openapis.org/oas/v3.1.0)
@@ -26,7 +26,7 @@
 
 ---
 
-> **CLI Identity (`datapi` / `apigen`):** This repository (`creova-gif/api-gen`) ships the **Datapi** (`v0.2.0`) schema-to-API compiler package. Installing the package exposes both the primary **`datapi`** CLI and the backwards-compatible **`apigen`** alias (`datapi.py` / `apigen.py`), so existing scripts and CI pipelines continue to work unchanged.
+> **CLI Identity (`datapi` / `apigen`):** This repository (`creova-gif/datapi`) ships the **Datapi** (`v0.2.0`) schema-to-API compiler package. Installing the package exposes both the primary **`datapi`** CLI and the backwards-compatible **`apigen`** alias (`datapi.py` / `apigen.py`), so existing scripts and CI pipelines continue to work unchanged.
 
 ## 📌 Problem Statement & Operational Context
 
@@ -140,8 +140,8 @@ Architectural decisions are formally recorded in [ADR 0001: Deterministic Code G
 ### 1. Install `datapi`
 
 ```bash
-git clone https://github.com/creova-gif/api-gen.git
-cd api-gen
+git clone https://github.com/creova-gif/datapi.git
+cd datapi
 pip install -e .
 ```
 

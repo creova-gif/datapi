@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Changed
+- Renamed the repository from `creova-gif/api-gen` to `creova-gif/datapi` and
+  deprecated "API Gen" as the public-facing brand. The `apigen` console script,
+  `bin/apigen`, and `apigen.py` remain as compatibility aliases.
+  See `docs/MIGRATION_FROM_API_GEN.md`.
+
 ## [0.2.0] - 2026-11-23
 
 ### Added
@@ -31,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CI Action Pinning**: Pinned GitHub Actions in `.github/workflows/ci.yml` and `.github/actions/datapi-action/action.yml` to immutable 40-character commit SHAs.
 
 ---
+>>>>>>> origin/main
 
 ## [0.1.0] - 2026-10-29
 
