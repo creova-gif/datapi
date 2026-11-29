@@ -25,21 +25,42 @@ share/python-wheels/
 .installed.cfg
 *.egg
 
-# Virtual environments
+# Virtual environments & secrets
 .env
-.venv
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+.venv/
 env/
 venv/
 ENV/
 env.bak/
 venv.bak/
 
-# Generated API testing output
+# Generated API testing output & local DBs
 generated_*/
 output_*/
 demo_*/
+test_api*/
+test_deploy*/
+docker_api/
+pr_test.md
+*.db
+*.sqlite*
 
-# IDE & OS
+# AI agent & IDE harness clutter
+.claude/
+.agents/
+.cursor/
+.conductor/
+gstack/
+.gstack/
+.devin/
+attached_assets/
+mockup-sandbox/
+.pytest_cache/
 .DS_Store
 .vscode/
 .idea/

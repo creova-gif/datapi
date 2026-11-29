@@ -4,7 +4,7 @@ author: 'datapi'
 
 inputs:
   data-file:
-    description: 'Path to the primary raw data file (.csv, .json, .sqlite, .parquet)'
+    description: 'Path to the primary raw data file (.csv, .json, .sqlite)'
     required: true
   output-dir:
     description: 'Directory where the generated API microservice codebase will be emitted'
@@ -48,7 +48,7 @@ runs:
   steps:
     # 1. Sets up Python
     - name: Set up Python ${{ inputs.python-version }}
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
       with:
         python-version: ${{ inputs.python-version }}
 

@@ -5,6 +5,7 @@ with high-speed aggregation (COUNT, AVG, MIN, MAX, SUM for numeric fields,
 grouped by categorical/enum fields) and automatic fallback to SQLite window functions.
 """
 
+import re
 import sqlite3
 from typing import Any, Dict, List, Optional, Tuple, Union
 from datapi.infer import FieldDef, SchemaDef
@@ -15,6 +16,34 @@ try:
 except ImportError:
     duckdb = None
     DUCKDB_AVAILABLE = False
+
+_SAFE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_VALID_INTERVALS = ("day", "month", "year")
+
+
+def _validate_identifier(name: str, context: str = "identifier") -> str:
+    if not isinstance(name, str) or not _SAFE_IDENT_RE.fullmatch(name):
+        raise ValueError(f"Unsafe SQL {context}: {name!r}")
+    return name
+
+
+def _sanitize_col_name(name: str) -> str:
+    cleaned = re.sub(r"[^0-9a-zA-Z_]", "_", str(name).strip())
+    if cleaned and cleaned[0].isdigit():
+        cleaned = f"f_{cleaned}"
+    return cleaned.lower() or "field"
+
+
+def _validate_table_name(schema: SchemaDef, table_name: str) -> str:
+    _validate_identifier(table_name, "table_name")
+    allowed_tables = {
+        "records",
+        _validate_identifier(schema.plural_name, "plural_name"),
+        _validate_identifier(schema.resource_name, "resource_name"),
+    }
+    if table_name not in allowed_tables:
+        raise ValueError(f"Invalid table_name '{table_name}'. Allowed tables: {sorted(allowed_tables)}")
+    return table_name
 
 
 def _get_numeric_fields(schema: SchemaDef) -> List[FieldDef]:
@@ -65,13 +94,23 @@ def synthesize_summary_sql(
     Synthesizes vectorized summary SQL query (COUNT, AVG, MIN, MAX, SUM).
     Works interchangeably in DuckDB and SQLite.
     """
+    _validate_table_name(schema, table_name)
+    allowed_fields = {f.name for f in schema.fields}
+    if group_by is not None:
+        _validate_identifier(group_by, "group_by")
+        if group_by not in allowed_fields:
+            raise ValueError(
+                f"Invalid group_by field '{group_by}'. Allowed schema fields: {sorted(allowed_fields)}"
+            )
+
     numeric_fields = _get_numeric_fields(schema)
     aggs = ["COUNT(*) AS total_count"]
     for f in numeric_fields:
-        aggs.append(f'AVG("{f.name}") AS avg_{f.name}')
-        aggs.append(f'MIN("{f.name}") AS min_{f.name}')
-        aggs.append(f'MAX("{f.name}") AS max_{f.name}')
-        aggs.append(f'SUM("{f.name}") AS sum_{f.name}')
+        col = _validate_identifier(f.name, "numeric_field")
+        aggs.append(f'AVG("{col}") AS avg_{col}')
+        aggs.append(f'MIN("{col}") AS min_{col}')
+        aggs.append(f'MAX("{col}") AS max_{col}')
+        aggs.append(f'SUM("{col}") AS sum_{col}')
 
     agg_clause = ",\n    ".join(aggs)
 
@@ -97,11 +136,29 @@ def synthesize_timeseries_sql(
     Synthesizes vectorized timeseries SQL with time bucketing and window functions.
     Supports 'duckdb' and 'sqlite' engines.
     """
+    _validate_table_name(schema, table_name)
+    if interval not in _VALID_INTERVALS:
+        raise ValueError(f"Invalid interval '{interval}'. Allowed: {_VALID_INTERVALS}")
+
+    allowed_fields = {f.name for f in schema.fields}
+    if date_field is not None:
+        _validate_identifier(date_field, "date_field")
+        if date_field not in allowed_fields:
+            raise ValueError(f"Invalid date_field '{date_field}'. Allowed schema fields: {sorted(allowed_fields)}")
+    if metric_field is not None:
+        _validate_identifier(metric_field, "metric_field")
+        if metric_field not in allowed_fields:
+            raise ValueError(f"Invalid metric_field '{metric_field}'. Allowed schema fields: {sorted(allowed_fields)}")
+
     date_cols = _get_date_fields(schema)
-    date_col = date_field or (date_cols[0].name if date_cols else (schema.primary_key or "id"))
+    date_col = _validate_identifier(
+        date_field or (date_cols[0].name if date_cols else (schema.primary_key or "id")),
+        "date_col",
+    )
 
     numeric_cols = _get_numeric_fields(schema)
-    metric_col = metric_field or (numeric_cols[0].name if numeric_cols else None)
+    raw_metric = metric_field or (numeric_cols[0].name if numeric_cols else None)
+    metric_col = _validate_identifier(raw_metric, "metric_col") if raw_metric else None
 
     # Time bucket expression per engine
     if engine == "duckdb":
@@ -124,8 +181,8 @@ def synthesize_timeseries_sql(
     if metric_col:
         metric_cte = f',\n        SUM("{metric_col}") AS sum_metric,\n        AVG("{metric_col}") AS avg_metric'
         window_select += (
-            f',\n    sum_metric,\n    avg_metric,\n'
-            f'    ROUND(AVG(avg_metric) OVER (ORDER BY period ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 2) AS moving_avg_7d'
+            ',\n    sum_metric,\n    avg_metric,\n'
+            '    ROUND(AVG(avg_metric) OVER (ORDER BY period ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 2) AS moving_avg_7d'
         )
 
     sql = f"""WITH aggregated AS (
@@ -163,10 +220,30 @@ class DuckDBAnalyticsEngine:
         if not self.records:
             return [], "none"
 
+        normalized_records = [
+            {_sanitize_col_name(k): v for k, v in r.items()}
+            for r in self.records
+        ]
+        if self.schema is not None:
+            schema_cols = [_validate_identifier(f.name, "column") for f in self.schema.fields]
+            keys = schema_cols
+            normalized_records = [
+                {col: nr.get(col) for col in keys}
+                for nr in normalized_records
+            ]
+        else:
+            seen: List[str] = []
+            for nr in normalized_records:
+                for k in nr.keys():
+                    valid_k = _validate_identifier(k, "column")
+                    if valid_k not in seen:
+                        seen.append(valid_k)
+            keys = seen
+
         if DUCKDB_AVAILABLE:
             try:
                 con = duckdb.connect(":memory:")
-                rows = self.records
+                rows = normalized_records  # noqa: F841 - read by DuckDB replacement scan in the SQL below
                 con.execute("CREATE TABLE records AS SELECT * FROM rows")
                 res = con.execute(sql_duckdb).fetchall()
                 cols = [d[0] for d in con.description]
@@ -178,13 +255,12 @@ class DuckDBAnalyticsEngine:
         conn = sqlite3.connect(":memory:")
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
-        keys = list(self.records[0].keys())
         cols = ", ".join(f'"{k}"' for k in keys)
         placeholders = ", ".join("?" for _ in keys)
         cur.execute(f"CREATE TABLE records ({cols})")
         cur.executemany(
             f"INSERT INTO records VALUES ({placeholders})",
-            [[r.get(k) for k in keys] for r in self.records],
+            [[nr.get(k) for k in keys] for nr in normalized_records],
         )
         cur.execute(sql_sqlite)
         results = [dict(r) for r in cur.fetchall()]
@@ -237,6 +313,9 @@ def generate_duckdb_analytics_code(schema: Union[SchemaDef, List[SchemaDef], Any
     Uses DuckDB in-memory engine when installed, with fallback to SQLite window functions.
     Supports a single SchemaDef, a list of SchemaDef objects, or an APIPlan.
     """
+    auth_enabled = bool(getattr(schema, "auth_enabled", False))
+    endpoint_security = ",\n    dependencies=[Depends(verify_api_key)]," if auth_enabled else ","
+
     if hasattr(schema, "all_schemas"):
         schemas = schema.all_schemas
     elif isinstance(schema, list):
@@ -262,16 +341,11 @@ def generate_duckdb_analytics_code(schema: Union[SchemaDef, List[SchemaDef], Any
 @{app_variable}.get(
     "/{plural}/analytics/summary",
     tags=["Analytics"],
-    summary="Vectorized summary analytics for {plural}",
+    summary="Vectorized summary analytics for {plural}"{endpoint_security}
 )
 def get_{plural}_analytics_summary(
     group_by: Optional[str] = Query(None, description="Categorical or enum field to group by"),
 ):
-    target_db = globals().get("db_{plural}", globals().get("db", {{}}))
-    rows = list(target_db.values())
-    if not rows:
-        return {{"resource": "{plural}", "total": 0, "metrics": [], "engine": "none"}}
-
     valid_group_fields = {cat_fields_repr}
     all_fields = {all_fields_repr}
     if group_by and group_by not in valid_group_fields and group_by not in all_fields:
@@ -279,6 +353,11 @@ def get_{plural}_analytics_summary(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid group_by field: {{group_by}}. Allowed fields: {{valid_group_fields}}",
         )
+
+    target_db = globals().get("db_{plural}", globals().get("db", {{}}))
+    rows = list(target_db.values())
+    if not rows:
+        return {{"resource": "{plural}", "total": 0, "metrics": [], "engine": "none"}}
 
     numeric_cols = {numeric_cols_repr}
     aggs = ["COUNT(*) AS total_count"]
@@ -299,7 +378,7 @@ def get_{plural}_analytics_summary(
     else:
         sql = f\'SELECT\\n    {{agg_clause}}\\nFROM records\'
 
-    results, engine = _execute_analytics_query(sql, sql, rows)
+    results, engine = _execute_analytics_query(sql, sql, rows, allowed_columns=all_fields)
     return {{
         "resource": "{plural}",
         "group_by": group_by,
@@ -311,13 +390,31 @@ def get_{plural}_analytics_summary(
 @{app_variable}.get(
     "/{plural}/analytics/timeseries",
     tags=["Analytics"],
-    summary="Vectorized timeseries analytics for {plural}",
+    summary="Vectorized timeseries analytics for {plural}"{endpoint_security}
 )
 def get_{plural}_analytics_timeseries(
     date_field: Optional[str] = Query(None, description="Date or datetime column to bucket by"),
     interval: str = Query("day", description="Time bucket interval (day, month, year)"),
     metric: Optional[str] = Query(None, description="Numeric metric column to aggregate"),
 ):
+    all_fields = {all_fields_repr}
+    numeric_cols = {numeric_cols_repr}
+    if interval not in ("day", "month", "year"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid interval: {{interval}}. Allowed: day, month, year",
+        )
+    if date_field and date_field not in all_fields:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid date_field: {{date_field}}. Allowed fields: {{all_fields}}",
+        )
+    if metric and metric not in numeric_cols and metric not in all_fields:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid metric: {{metric}}. Allowed fields: {{numeric_cols}}",
+        )
+
     target_db = globals().get("db_{plural}", globals().get("db", {{}}))
     rows = list(target_db.values())
     if not rows:
@@ -375,7 +472,7 @@ SELECT
 FROM aggregated
 ORDER BY period ASC"""
 
-    results, engine = _execute_analytics_query(duckdb_sql, sqlite_sql, rows)
+    results, engine = _execute_analytics_query(duckdb_sql, sqlite_sql, rows, allowed_columns=all_fields)
     return {{
         "resource": "{plural}",
         "date_field": date_col,
@@ -387,7 +484,7 @@ ORDER BY period ASC"""
 '''
         endpoints_code.append(endpoint_block)
 
-    header = f'''# --- Turnkey DuckDB Vectorized Analytics Endpoints ---
+    header = '''# --- Turnkey DuckDB Vectorized Analytics Endpoints ---
 
 try:
     import duckdb as _duckdb
@@ -396,23 +493,53 @@ except ImportError:
     _duckdb = None
     _DUCKDB_AVAILABLE = False
 
+import re as _re
 import sqlite3 as _sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 from fastapi import Query, HTTPException, status
+
+_ANALYTICS_IDENT_RE = _re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _sanitize_analytics_col(name: str) -> str:
+    cleaned = _re.sub(r"[^0-9a-zA-Z_]", "_", str(name).strip())
+    if cleaned and cleaned[0].isdigit():
+        cleaned = f"f_{cleaned}"
+    return cleaned.lower() or "field"
 
 
 def _execute_analytics_query(
     sql_duckdb: str,
     sql_sqlite: str,
     records: List[Dict[str, Any]],
+    allowed_columns: Optional[List[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], str]:
     if not records:
         return [], "none"
 
+    normalized_records = [
+        {_sanitize_analytics_col(k): v for k, v in r.items()}
+        for r in records
+    ]
+    if allowed_columns:
+        keys = [c for c in allowed_columns if _ANALYTICS_IDENT_RE.fullmatch(c)]
+        normalized_records = [
+            {col: nr.get(col) for col in keys}
+            for nr in normalized_records
+        ]
+    else:
+        keys = []
+        for nr in normalized_records:
+            for k in nr.keys():
+                if not _ANALYTICS_IDENT_RE.fullmatch(k):
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid column identifier: {k}")
+                if k not in keys:
+                    keys.append(k)
+
     if _DUCKDB_AVAILABLE:
         try:
             con = _duckdb.connect(":memory:")
-            rows = records
+            rows = normalized_records
             con.execute("CREATE TABLE records AS SELECT * FROM rows")
             res = con.execute(sql_duckdb).fetchall()
             cols = [d[0] for d in con.description]
@@ -423,13 +550,12 @@ def _execute_analytics_query(
     conn = _sqlite3.connect(":memory:")
     conn.row_factory = _sqlite3.Row
     cur = conn.cursor()
-    keys = list(records[0].keys())
-    cols = ", ".join(f\'"{{k}}"\' for k in keys)
+    cols = ", ".join(f\'"{k}"\' for k in keys)
     placeholders = ", ".join("?" for _ in keys)
-    cur.execute(f"CREATE TABLE records ({{cols}})")
+    cur.execute(f"CREATE TABLE records ({cols})")
     cur.executemany(
-        f"INSERT INTO records VALUES ({{placeholders}})",
-        [[r.get(k) for k in keys] for r in records],
+        f"INSERT INTO records VALUES ({placeholders})",
+        [[nr.get(k) for k in keys] for nr in normalized_records],
     )
     cur.execute(sql_sqlite)
     results = [dict(r) for r in cur.fetchall()]
