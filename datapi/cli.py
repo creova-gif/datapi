@@ -1,7 +1,7 @@
 """
 Datapi Command Line Interface (CLI).
 Enables rapid schema inspection, end-to-end API generation, schema diffing,
-self-maintaining API PR generation, and multi-cloud deployment bundling.
+consumer patch generation, and multi-cloud deployment bundling.
 """
 
 import argparse
@@ -242,7 +242,7 @@ def cmd_deploy(args: argparse.Namespace) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="datapi",
-        description="Datapi: Raw data in. Production APIs out. Self-Maintaining Schema-to-API engine generating OpenAPI 3.1, FastAPI, and Cloud Run Terraform.",
+        description="Datapi: Build APIs. Keep them reliable. Schema-to-API engine generating OpenAPI 3.1, FastAPI, and multi-cloud Terraform.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -262,7 +262,7 @@ def build_parser() -> argparse.ArgumentParser:
     gen_parser.add_argument("--out", "-o", help="Output directory path")
     gen_parser.set_defaults(func=cmd_generate)
 
-    # Diff (Self-Maintaining API)
+    # Diff (schema drift detection)
     diff_parser = subparsers.add_parser("diff", help="Diff two schemas/datasets to detect breaking drift & generate PRs")
     diff_parser.add_argument("--old", "-a", required=True, help="Path to original data source (.csv, .json, .sqlite)")
     diff_parser.add_argument("--new", "-b", required=True, help="Path to updated data source (.csv, .json, .sqlite)")
@@ -270,7 +270,7 @@ def build_parser() -> argparse.ArgumentParser:
     diff_parser.add_argument("--pr", "-p", help="Output file path to save automated GitHub PR markdown body")
     diff_parser.set_defaults(func=cmd_diff)
 
-    # Patch (Self-Maintaining Code Migration)
+    # Patch (consumer code migration)
     patch_parser = subparsers.add_parser("patch", help="Auto-patch consumer codebases (.ts, .py) when schemas drift")
     patch_parser.add_argument(
         "--consumer-dir",

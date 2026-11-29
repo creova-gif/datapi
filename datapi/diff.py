@@ -1,5 +1,5 @@
 """
-Datapi Schema Diff & Self-Maintaining API Engine.
+Datapi schema diff & drift detection engine.
 Detects schema drift between two data sources or an existing OpenAPI specification and a new data source.
 Categorizes changes into BREAKING vs NON-BREAKING, and can auto-patch client and server code.
 """
