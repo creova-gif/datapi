@@ -99,7 +99,7 @@ class TestSubresourceRoutes(unittest.TestCase):
                 app, code = self._load_app(plan, tmpdir)
                 client = TestClient(app)
 
-                self.assertIn("Depends(verify_api_key)", code)
+                self.assertIn('Depends(require_scope("read"))', code)
                 res = client.get("/customers/1/orders")
                 self.assertEqual(res.status_code, 401)
                 res = client.get("/customers/1/orders", headers={"X-API-Key": "test-key"})

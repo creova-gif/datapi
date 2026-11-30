@@ -311,7 +311,7 @@ class TestRelationalAndAnalytics(unittest.TestCase):
 
         plan_auth = create_api_plan(schema, auth_enabled=True)
         auth_analytics_code = generate_duckdb_analytics_code(plan_auth)
-        self.assertIn("dependencies=[Depends(verify_api_key)]", auth_analytics_code)
+        self.assertIn('dependencies=[Depends(require_scope("read"))]', auth_analytics_code)
 
     def test_analytics_spaced_headers_sqlite_fallback_and_empty_validation(self):
         """Verifies spaced source headers work on SQLite fallback and invalid params fail on empty stores."""

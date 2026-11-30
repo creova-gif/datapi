@@ -717,9 +717,13 @@ for row in INITIAL_RECORDS:
     db[item_id] = row
 db_{schema.plural_name} = db'''
 
-    # Auth block
+    # Auth block: scoped API-key authorization. `API_KEYS` holds a JSON map of
+    # key -> comma-separated scopes ("read", "write"). The legacy single
+    # `API_KEY` env var still works and grants both scopes. All comparisons are
+    # constant-time; unknown keys get 401, valid keys missing a scope get 403.
     auth_imports = ""
-    endpoint_security = ""
+    read_security = ""
+    write_security = ""
     if plan.auth_enabled:
         auth_imports = """
 import hmac
@@ -730,21 +734,55 @@ from fastapi import Security, Depends
 API_KEY_NAME = "X-API-Key"
 api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=False)
 
-def verify_api_key(api_key: Optional[str] = Security(api_key_header)):
-    expected = os.getenv("API_KEY")
-    if not expected:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="API key auth is enabled but the API_KEY environment variable is not set"
-        )
-    if not api_key or not hmac.compare_digest(api_key.encode(), expected.encode()):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or missing API Key"
-        )
-    return api_key
+
+def _load_api_key_scopes() -> Dict[str, set]:
+    raw = os.getenv("API_KEYS")
+    if raw:
+        try:
+            mapping = json.loads(raw)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="API_KEYS is set but is not valid JSON",
+            )
+        return {
+            str(k): {s.strip() for s in str(v).split(",") if s.strip()}
+            for k, v in mapping.items()
+        }
+    single = os.getenv("API_KEY")
+    if single:
+        return {single: {"read", "write"}}
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="API key auth is enabled but neither API_KEYS nor API_KEY is set",
+    )
+
+
+def require_scope(scope: str):
+    def _dependency(api_key: Optional[str] = Security(api_key_header)):
+        key_scopes = _load_api_key_scopes()
+        matched = None
+        if api_key:
+            for candidate, scopes in key_scopes.items():
+                if hmac.compare_digest(api_key.encode(), candidate.encode()):
+                    matched = scopes
+                    break
+        if matched is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or missing API Key",
+            )
+        if scope not in matched:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"API key lacks required scope: {scope}",
+            )
+        return api_key
+
+    return _dependency
 """
-        endpoint_security = ", dependencies=[Depends(verify_api_key)]"
+        read_security = ', dependencies=[Depends(require_scope("read"))]'
+        write_security = ', dependencies=[Depends(require_scope("write"))]'
 
     code = f'''"""
 {plan.title} - Production FastAPI Service.
@@ -900,7 +938,7 @@ def health_check():
     "/{schema.plural_name}",
     response_model={res_title}ListResponse,
     summary="List {schema.plural_name}",
-    tags=["{res_title}"]{endpoint_security},
+    tags=["{res_title}"]{read_security},
 )
 def list_{schema.plural_name}(
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
@@ -990,7 +1028,7 @@ def list_{schema.plural_name}(
     "/{schema.plural_name}/{{{pk}}}",
     response_model={res_title}Response,
     summary="Get {schema.resource_name} by ID",
-    tags=["{res_title}"]{endpoint_security},
+    tags=["{res_title}"]{read_security},
 )
 def get_{schema.resource_name}({pk}: str):
     if {pk} not in db:
@@ -1014,7 +1052,7 @@ def get_{schema.resource_name}({pk}: str):
     response_model={res_title}Response,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new {schema.resource_name}",
-    tags=["{res_title}"]{endpoint_security},
+    tags=["{res_title}"]{write_security},
 )
 def create_{schema.resource_name}(
     payload: {res_title}Create,
@@ -1054,7 +1092,7 @@ def create_{schema.resource_name}(
     "/{schema.plural_name}/{{{pk}}}",
     response_model={res_title}Response,
     summary="Update {schema.resource_name}",
-    tags=["{res_title}"]{endpoint_security},
+    tags=["{res_title}"]{write_security},
 )
 def update_{schema.resource_name}({pk}: str, payload: {res_title}Update):
     if {pk} not in db:
@@ -1073,7 +1111,7 @@ def update_{schema.resource_name}({pk}: str, payload: {res_title}Update):
     "/{schema.plural_name}/{{{pk}}}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete {schema.resource_name}",
-    tags=["{res_title}"]{endpoint_security},
+    tags=["{res_title}"]{write_security},
 )
 def delete_{schema.resource_name}({pk}: str):
     if {pk} not in db:
@@ -1164,7 +1202,7 @@ INITIAL_RECORDS_{s_plural.upper()}: List[Dict[str, Any]] = {s_seed_json}
     "/{s_plural}",
     response_model={s_title}ListResponse,
     summary="List {s_plural}",
-    tags=["{s_title}"]{endpoint_security},
+    tags=["{s_title}"]{read_security},
 )
 def list_{s_plural}(
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
@@ -1248,7 +1286,7 @@ def list_{s_plural}(
     "/{s_plural}/{{{s_pk}}}",
     response_model={s_title}Response,
     summary="Get {s_res} by ID",
-    tags=["{s_title}"]{endpoint_security},
+    tags=["{s_title}"]{read_security},
 )
 def get_{s_res}({s_pk}: str):
     if {s_pk} not in db_{s_plural}:
@@ -1263,7 +1301,7 @@ def get_{s_res}({s_pk}: str):
     response_model={s_title}Response,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new {s_res}",
-    tags=["{s_title}"]{endpoint_security},
+    tags=["{s_title}"]{write_security},
 )
 def create_{s_res}(
     payload: {s_title}Create,
@@ -1303,7 +1341,7 @@ def create_{s_res}(
     "/{s_plural}/{{{s_pk}}}",
     response_model={s_title}Response,
     summary="Update {s_res}",
-    tags=["{s_title}"]{endpoint_security},
+    tags=["{s_title}"]{write_security},
 )
 def update_{s_res}({s_pk}: str, payload: {s_title}Update):
     if {s_pk} not in db_{s_plural}:
@@ -1322,7 +1360,7 @@ def update_{s_res}({s_pk}: str, payload: {s_title}Update):
     "/{s_plural}/{{{s_pk}}}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete {s_res}",
-    tags=["{s_title}"]{endpoint_security},
+    tags=["{s_title}"]{write_security},
 )
 def delete_{s_res}({s_pk}: str):
     if {s_pk} not in db_{s_plural}:
@@ -1349,7 +1387,7 @@ def delete_{s_res}({s_pk}: str):
     "/{parent.plural_name}/{{{p_pk}}}/{child.plural_name}",
     response_model={c_title}ListResponse,
     summary="List {child.plural_name} belonging to a {parent.resource_name}",
-    tags=["{p_title}", "{c_title}"]{endpoint_security},
+    tags=["{p_title}", "{c_title}"]{read_security},
 )
 def list_{child.plural_name}_for_{parent.resource_name}(
     {p_pk}: str,
@@ -1895,7 +1933,7 @@ def generate_readme(plan: APIPlan) -> str:
     auth_doc = ""
     auth_curl = ""
     if plan.auth_enabled:
-        auth_doc = "\n- **Authentication**: `X-API-Key` required on all resource endpoints. Set the `API_KEY` environment variable on the server; requests are rejected (503) until it is set."
+        auth_doc = "\n- **Authentication**: `X-API-Key` required on all resource endpoints. Keys carry scopes: `read` covers GET endpoints, `write` covers POST/PATCH/DELETE. Configure `API_KEYS` as JSON (`{\"k1\": \"read,write\", \"k2\": \"read\"}`), or set `API_KEY` for a single full-access key; requests are rejected (503) until either is set."
         auth_curl = ' -H "X-API-Key: $API_KEY"'
     storage_doc = ""
     if getattr(plan, "db_backend", "memory") == "sqlite":
