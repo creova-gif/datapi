@@ -1,0 +1,53 @@
+# Known Limitations
+
+Honest boundaries of what Datapi does today. Items marked (roadmap) are in
+PRODUCT_ROADMAP.md.
+
+## Compiler
+
+- **Field-name edge cases:** datasets with headers that collide with Python
+  keywords or contain heavy punctuation produce sanitized-but-awkward field
+  names; inference won't fail, but generated ergonomics suffer.
+- **Flat-tabular bias:** deeply nested JSON is normalized conservatively;
+  nested objects become JSON-typed columns rather than separate resources.
+- **FK detection is heuristic:** relationships are inferred from naming
+  patterns (`*_id`) and value overlap — false positives/negatives are
+  possible; `--name` overrides help.
+- **Deterministic, not clever:** no statistical type refinement; a "mostly
+  int with a stray string" column becomes str.
+
+## Generated services
+
+- **No rate limiting / request-size caps** — deploy behind a gateway.
+- **No OIDC/JWT/RBAC** — shipped auth is scoped API keys only (roadmap:
+  `--auth` schemes beyond api-key).
+- **`API_KEYS` is parsed per request** — fine for dozens of keys; a very
+  large key map adds linear per-request cost (cache if needed at scale).
+- **memory backend is ephemeral and single-process** — no multi-worker
+  sharing; use `--db sqlite` for durability.
+- **sqlite backend on Cloud Run is ephemeral** (container fs); fine for
+  stateful hosts/PVs, wrong for serverless state.
+- **Single-tenant** — no row-level tenancy in generated code.
+- **Seed data embeds up to ~5 real dataset rows** in generated source — treat
+  output as containing sample data before publishing it.
+
+## SelfHeal / patching
+
+- **`datapi patch` rewrites identifiers by name** — it patches field-name
+  occurrences in consumer .ts/.py, not semantic refactors; complex renames
+  need human review (which is the designed gate anyway).
+- **`heal` exit 2 blocks CI** — intended behavior, but means the command
+  always "fails" pipelines when drift is breaking; pair with `--report`.
+
+## Studio & serve
+
+- **Studio is a single-file static preview** — it mirrors generation in the
+  browser for exploration; it's not the full compiler (no DuckDB, no FS).
+- **`datapi serve` is a scaffold** — synchronous, single-process, no auth on
+  the control plane itself beyond loopback defaults; it is not the hosted
+  platform, and shouldn't be exposed beyond localhost.
+
+## Commercial layer
+
+- **No billing, metering, accounts, or hosted service exist.** PRICING and
+  COMMERCIALIZATION docs describe proposals, not functionality.

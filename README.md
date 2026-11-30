@@ -267,6 +267,7 @@ usage: datapi [-h] {inspect,generate,diff,patch,studio,serve,deploy} ...
 | `datapi generate` | Emit FastAPI app, OpenAPI 3.1, Pytest suite, Py/TS SDKs, Dockerfile & Cloud Run Terraform | `-d/--data`, `-o/--out`, `--auth [api-key]`, `--mock <N>`, `-i/--intent "read-only"` |
 | `datapi diff` | Detect breaking vs. non-breaking schema drift and emit automated PR markdown | `-a/--old`, `-b/--new`, `-p/--pr <pr_body.md>` |
 | `datapi patch` | Dry-run (or `--apply`) AST/token migrations across consumer `.py`/`.ts`/`.tsx` files | `--consumer-dir`, `-a/--old`, `-b/--new` (or `-f/--diff`), `--apply` |
+| `datapi heal` | SelfHeal drift check: report + staged consumer patches; exit 2 on breaking drift for CI gating | `-a/--old`, `-b/--new`, `-r/--report`, `--consumer-dir`, `--apply` |
 | `datapi deploy` | Emit multi-cloud IaC bundles (`cloudrun`, `fly`, `aws`, or `all`) | `-t/--target`, `-o/--out`, `-d/--data`, `--auth [api-key]`, `--dry-run` |
 | `datapi studio` | Launch local interactive browser Studio (`127.0.0.1:3000` by default) | `-p/--port`, `--host`, `--no-open` |
 | `datapi serve` | Local hosted-platform scaffold: `POST /v1/generate`, job registry, artifacts on disk | `-p/--port`, `--host`, `--jobs-dir` |
@@ -281,7 +282,8 @@ Generated services are configured via environment variables (no `.env` secrets a
 
 | Variable | Scope | Default & Behavior |
 | :--- | :--- | :--- |
-| `API_KEY` | FastAPI runtime (`--auth`) | **Required at runtime when `--auth` is enabled.** Endpoints fail closed with `HTTP 503` if unset, and return `401` on invalid `X-API-Key`. |
+| `API_KEYS` | FastAPI runtime (`--auth`) | Optional JSON map of key → scopes (`{"k1": "read,write", "k2": "read"}`). `read` guards GET routes, `write` guards POST/PATCH/DELETE. Endpoints fail closed with `HTTP 503` if neither `API_KEYS` nor `API_KEY` is set; valid keys missing a scope get `403`. |
+| `API_KEY` | FastAPI runtime (`--auth`) | Legacy single-key fallback: grants `read`+`write` and merges with `API_KEYS` (not replaced). `HTTP 401` on invalid `X-API-Key`. |
 | `CORS_ALLOW_ORIGINS` | FastAPI runtime | Optional comma-separated origin allowlist (e.g., `https://app.example.com`). Defaults to uncredentialed `*` (`allow_credentials=False`). |
 | `PORT` | Container runtime | Defaults to `8080` in `Dockerfile` (Cloud Run) and `8000` in Fly.io / AWS App Runner configs. |
 | `TF_VAR_api_key` (`var.api_key`) | GCP & AWS Terraform (`--auth`) | `sensitive = true` with **no default value**; stored in Google Cloud Secret Manager (`main.tf`) or AWS Secrets Manager (`aws_apprunner.tf`). |
@@ -320,10 +322,29 @@ python3 -m unittest discover -s tests -v
 - [x] Local interactive browser Studio (`datapi studio`)
 
 ### Known Limitations & Planned Next
-- [ ] **Persistent OLTP Storage Adapter in Generated App:** Generated `app/main.py` currently seeds an in-memory dictionary from dataset records (suitable for read-heavy internal data APIs, mocks, and stateless containers); pluggable SQLite WAL / PostgreSQL `asyncpg` persistence for stateful CRUD writes is planned.
-- [ ] **Live Database URI Introspection:** Direct PostgreSQL / MySQL catalog introspection (`datapi generate --db-uri postgresql://...`) without intermediate dump files.
+- [ ] **Managed Database URIs:** Generated services persist via in-memory dict or a local SQLite file (`--db sqlite`, with `DATABASE_PATH`); direct `--db-uri` PostgreSQL/MySQL/MySQL adapters and managed-DB migrations are planned.
+- [ ] **Live Database Catalog Introspection:** Direct PostgreSQL / MySQL catalog introspection (`datapi generate --db-uri postgresql://...`) without intermediate dump files.
 - [ ] **Incremental Server Regeneration:** `datapi patch` updates downstream consumer code via AST/token diffs, whereas re-running `datapi generate` regenerates `app/main.py` from scratch; custom business routes should be mounted via separate FastAPI `APIRouter` modules.
-- [ ] **Hosted GitHub App Drift Bot:** Automated webhook-driven pull requests across downstream repositories when upstream data schemas change.
+- [ ] **Hosted GitHub App Drift Bot:** Automated webhook-driven pull requests across downstream repositories when upstream data schemas change. Local equivalent today: `datapi heal` + `datapi diff --pr` in CI.
+
+The authoritative, current limitation list is [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md).
+
+---
+
+## 📚 Documentation
+
+| Doc | Contents |
+| :--- | :--- |
+| [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md) | Product definition, personas, scope |
+| [`docs/COMPETITIVE_ANALYSIS.md`](docs/COMPETITIVE_ANALYSIS.md) | Market matrix + wedge |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Compiler pipeline, generated-service architecture, drift lifecycle |
+| [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) · [`docs/UX_AUDIT.md`](docs/UX_AUDIT.md) | Brand/design audit |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) · [`docs/PERFORMANCE_REPORT.md`](docs/PERFORMANCE_REPORT.md) | Executed verification evidence |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) · [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNBOOK.md) | Deploy targets + ops procedures |
+| [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) · [`SECURITY.md`](SECURITY.md) · [`docs/DATA_PRIVACY.md`](docs/DATA_PRIVACY.md) | Security & privacy |
+| [`docs/COMMERCIALIZATION.md`](docs/COMMERCIALIZATION.md) · [`docs/PRICING_STRATEGY.md`](docs/PRICING_STRATEGY.md) | Open-core model, proposed pricing |
+| [`docs/RELEASE_EVIDENCE.md`](docs/RELEASE_EVIDENCE.md) · [`docs/LAUNCH_CHECKLIST.md`](docs/LAUNCH_CHECKLIST.md) · [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) | Launch readiness |
+| [`examples/demo.sh`](examples/demo.sh) | Runnable end-to-end demo |
 
 ---
 
