@@ -78,6 +78,37 @@ flowchart LR
 
 ---
 
+## 🔄 Closing the Loop: The Schema Drift Lifecycle
+
+Every schema-to-API tool can generate a service once. Almost none of them help you the **second** time — when the upstream dataset changes shape and every downstream consumer quietly breaks. That loop is where datapi is different.
+
+| Tool class | Day 1 (generate) | Day N (schema changes) |
+| :--- | :--- | :--- |
+| Runtime proxies (PostgREST, Hasura) | Instant API over a live database | Schema tracked implicitly; breaking changes surface in production, not in PRs |
+| Hosted CSV→API services | One-shot upload & endpoint | Re-upload required; consumers discover breakage at runtime |
+| **`datapi`** | **Auditable, git-committed service repo** | **`diff` classifies breaking vs. non-breaking drift; `patch` migrates consumer code** |
+
+The lifecycle, end to end:
+
+```bash
+# 1. Upstream dataset changes (new export, renamed column, dropped field)
+# 2. Classify the drift — breaking vs. non-breaking — and emit PR-ready markdown
+datapi diff -a exports/customers_v1.csv -b exports/customers_v2.csv -p drift_pr.md
+
+# 3. Dry-run AST/token migrations across every consumer repo
+datapi patch --consumer-dir ./partner_app -a exports/customers_v1.csv -b exports/customers_v2.csv
+
+# 4. Review the unified diffs, then apply — each Python file is validated
+#    with ast.parse() before a single byte hits disk
+datapi patch --consumer-dir ./partner_app -a exports/customers_v1.csv -b exports/customers_v2.csv --apply
+```
+
+Concretely, the patcher rewrites renamed attributes and keys in `.py`, `.ts`, `.tsx`, `.js`, and `.jsx` consumers, converts removed fields into non-throwing fallbacks (`.get(..., None)` / `getattr(..., None)`), and reports anything it cannot safely migrate — so a schema change becomes a **reviewable pull request, not a runtime incident**.
+
+In CI, the composite [datapi GitHub Action](docs/GITHUB_ACTION.md) gates pull requests on schema drift so breaking changes are caught before merge, not after deploy.
+
+---
+
 ## 📊 Implementation Status
 
 | Subsystem | Status | Implementation & Verification Notes |
