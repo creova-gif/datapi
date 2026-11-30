@@ -207,7 +207,7 @@ Sample records ingested: 5
 datapi generate \
   -d examples/customers.csv \
   -o ./my_customer_api \
-  --auth \
+  --auth api-key \
   --mock 25
 ```
 
@@ -264,10 +264,10 @@ usage: datapi [-h] {inspect,generate,diff,patch,studio,deploy} ...
 | Command | Purpose | Key Flags |
 | :--- | :--- | :--- |
 | `datapi inspect` | Print inferred field types, nullability, PKs, and filter candidates | `-d/--data <file>`, `-n/--name <resource>` |
-| `datapi generate` | Emit FastAPI app, OpenAPI 3.1, Pytest suite, Py/TS SDKs, Dockerfile & Cloud Run Terraform | `-d/--data`, `-o/--out`, `--auth`, `--mock <N>`, `-i/--intent "read-only"` |
+| `datapi generate` | Emit FastAPI app, OpenAPI 3.1, Pytest suite, Py/TS SDKs, Dockerfile & Cloud Run Terraform | `-d/--data`, `-o/--out`, `--auth [api-key]`, `--mock <N>`, `-i/--intent "read-only"` |
 | `datapi diff` | Detect breaking vs. non-breaking schema drift and emit automated PR markdown | `-a/--old`, `-b/--new`, `-p/--pr <pr_body.md>` |
 | `datapi patch` | Dry-run (or `--apply`) AST/token migrations across consumer `.py`/`.ts`/`.tsx` files | `--consumer-dir`, `-a/--old`, `-b/--new` (or `-f/--diff`), `--apply` |
-| `datapi deploy` | Emit multi-cloud IaC bundles (`cloudrun`, `fly`, `aws`, or `all`) | `-t/--target`, `-o/--out`, `-d/--data`, `--auth`, `--dry-run` |
+| `datapi deploy` | Emit multi-cloud IaC bundles (`cloudrun`, `fly`, `aws`, or `all`) | `-t/--target`, `-o/--out`, `-d/--data`, `--auth [api-key]`, `--dry-run` |
 | `datapi studio` | Launch local interactive browser Studio (`127.0.0.1:3000` by default) | `-p/--port`, `--host`, `--no-open` |
 
 A composite GitHub Action for continuous schema-drift gating lives in [`.github/actions/datapi-action/action.yml`](.github/actions/datapi-action/action.yml); see [`docs/GITHUB_ACTION.md`](docs/GITHUB_ACTION.md).
