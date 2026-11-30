@@ -23,6 +23,7 @@ from datapi.deployer import (
     generate_cloudrun_manifests,
     generate_deployment_bundle,
 )
+from datapi.serve import serve
 
 
 def cmd_inspect(args: argparse.Namespace) -> None:
@@ -234,6 +235,10 @@ def cmd_studio(args: argparse.Namespace) -> None:
             print("\nShutting down Datapi Studio.")
 
 
+def cmd_serve(args: argparse.Namespace) -> None:
+    serve(host=args.host, port=args.port, jobs_dir=Path(args.jobs_dir))
+
+
 def cmd_deploy(args: argparse.Namespace) -> None:
     target = getattr(args, "target", "all") or "all"
     name = getattr(args, "name", None)
@@ -368,6 +373,13 @@ def build_parser() -> argparse.ArgumentParser:
     studio_parser.add_argument("--host", default="127.0.0.1", help="Interface to bind (default: 127.0.0.1; use 0.0.0.0 to expose)")
     studio_parser.add_argument("--no-open", action="store_true", help="Do not automatically open the browser")
     studio_parser.set_defaults(func=cmd_studio)
+
+    # Serve (local hosted-platform scaffold — see docs/designs/2026-11-30-approach-b-hosted-platform.md)
+    serve_parser = subparsers.add_parser("serve", help="Run the local HTTP control-plane scaffold (Approach B hosted path)")
+    serve_parser.add_argument("--port", "-p", type=int, default=8080, help="Port to bind server (default: 8080)")
+    serve_parser.add_argument("--host", default="127.0.0.1", help="Interface to bind (default: 127.0.0.1)")
+    serve_parser.add_argument("--jobs-dir", default="./datapi_jobs", help="Directory for generated job artifacts")
+    serve_parser.set_defaults(func=cmd_serve)
 
     # Deploy
     deploy_parser = subparsers.add_parser("deploy", help="Generate deployment bundles for Cloud Run, Fly.io, AWS App Runner, or all targets")
