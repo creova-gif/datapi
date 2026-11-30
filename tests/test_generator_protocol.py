@@ -7,6 +7,7 @@ and financial Decimal type handling.
 import ast
 import base64
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -261,6 +262,30 @@ class TestGeneratorProtocol(unittest.TestCase):
         data = res.json()
         self.assertEqual(data["unit_price"], "12.34")
         self.assertEqual(data["transfer_amount"], "56.78")
+
+    def test_scoped_api_key_authorization(self):
+        plan = create_api_plan(self.schema, intent="Generate complete API", auth_enabled=True)
+        app, code = self._generate_and_load_app(plan)
+
+        self.assertIn("require_scope", code)
+        self.assertIn("API_KEYS", code)
+        self.assertIn('Depends(require_scope("read"))', code)
+        self.assertIn('Depends(require_scope("write"))', code)
+        self.assertNotIn("verify_api_key", code)
+
+        os.environ["API_KEYS"] = '{"reader": "read", "writer": "read,write"}'
+        try:
+            client = TestClient(app)
+            get_res = client.get("/widgets", headers={"X-API-Key": "reader"})
+            self.assertEqual(get_res.status_code, 200)
+            post_res = client.post(
+                "/widgets", json={"title": "x", "price": 1.0, "account_balance": 0}, headers={"X-API-Key": "reader"}
+            )
+            self.assertEqual(post_res.status_code, 403)
+            unauth = client.get("/widgets", headers={"X-API-Key": "bogus"})
+            self.assertEqual(unauth.status_code, 401)
+        finally:
+            del os.environ["API_KEYS"]
 
 
 if __name__ == "__main__":

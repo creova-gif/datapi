@@ -97,7 +97,7 @@ class TestDatapi(unittest.TestCase):
             # Check main.py has mock records and scalar docs
             with open(files["app/main.py"], "r") as f:
                 code = f.read()
-            self.assertIn("verify_api_key", code)
+            self.assertIn("require_scope", code)
             self.assertIn("X-API-Key", code)
             self.assertIn("/scalar", code)
 

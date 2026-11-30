@@ -314,7 +314,7 @@ def generate_duckdb_analytics_code(schema: Union[SchemaDef, List[SchemaDef], Any
     Supports a single SchemaDef, a list of SchemaDef objects, or an APIPlan.
     """
     auth_enabled = bool(getattr(schema, "auth_enabled", False))
-    endpoint_security = ",\n    dependencies=[Depends(verify_api_key)]," if auth_enabled else ","
+    endpoint_security = ',\n    dependencies=[Depends(require_scope("read"))],' if auth_enabled else ","
 
     if hasattr(schema, "all_schemas"):
         schemas = schema.all_schemas
