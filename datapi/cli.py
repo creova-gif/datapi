@@ -7,6 +7,7 @@ consumer patch generation, and multi-cloud deployment bundling.
 import argparse
 import http.server
 import socketserver
+import sys
 from typing import Optional
 import webbrowser
 from pathlib import Path
@@ -154,6 +155,56 @@ def cmd_diff(args: argparse.Namespace) -> None:
         pr_file = Path(args.pr)
         pr_file.write_text(pr_md, encoding="utf-8")
         print(f"📝 Generated Autonomous PR Markdown saved to: '{pr_file}'\n")
+
+
+def cmd_heal(args: argparse.Namespace) -> None:
+    """SelfHeal reliability check: detect drift, report it, optionally stage
+    verified consumer patches. Human-gated by design — nothing is merged or
+    applied unless --apply is passed explicitly."""
+    old_path = Path(args.old)
+    new_path = Path(args.new)
+
+    print(f"\n🩹 Datapi SelfHeal: checking '{old_path}' -> '{new_path}'...")
+    diff = diff_files(old_path, new_path, resource_name=args.name)
+
+    if not diff.changes:
+        print("✅ Healthy: no schema drift detected. Contracts are identical.\n")
+        return
+
+    n_break = len(diff.breaking_changes)
+    status = "🚨 BREAKING DRIFT" if diff.has_breaking_changes else "✅ Compatible drift"
+    print(f"Status: {status} | {len(diff.changes)} change(s), {n_break} breaking")
+    print("-" * 80)
+    for c in diff.changes:
+        print(f"[{c.severity.value}]\t{c.change_type.value}\t{c.field_name}\t{c.description}")
+    print("-" * 80)
+
+    if args.report:
+        report_path = Path(args.report)
+        report_path.write_text(diff.to_json(), encoding="utf-8")
+        print(f"📝 Drift report saved to: '{report_path}'")
+
+    consumer_dir = getattr(args, "consumer_dir", None)
+    if consumer_dir:
+        target_dir = Path(consumer_dir)
+        if not target_dir.exists():
+            print(f"❌ Error: Consumer directory '{target_dir}' does not exist.")
+            sys.exit(1)
+        apply = getattr(args, "apply", False)
+        patches = patch_consumer_directory(target_dir, diff, apply=apply)
+        if patches:
+            for file_path, diff_content in patches.items():
+                print(f"--- {file_path} ---")
+                print(diff_content)
+            mode = "applied" if apply else "staged (dry-run; pass --apply to write)"
+            print(f"⚡ {len(patches)} consumer patch(es) {mode}.")
+        else:
+            print("✨ No consumer patches needed.")
+
+    if diff.has_breaking_changes:
+        print("\n⚠️ Human review required: patch, regenerate, and redeploy before shipping.\n")
+        sys.exit(2)
+    print()
 
 
 def cmd_patch(args: argparse.Namespace) -> None:
@@ -366,6 +417,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="Apply patches in-place to consumer files",
     )
     patch_parser.set_defaults(func=cmd_patch)
+
+    # Heal (SelfHeal: drift detection + staged consumer repair, human-gated)
+    heal_parser = subparsers.add_parser(
+        "heal",
+        help="SelfHeal: detect schema drift and stage verified consumer patches (CI-gated)",
+    )
+    heal_parser.add_argument("--old", "-a", required=True, help="Path to original data source (.csv, .json, .sqlite)")
+    heal_parser.add_argument("--new", "-b", required=True, help="Path to updated data source (.csv, .json, .sqlite)")
+    heal_parser.add_argument("--name", "-n", help="Override resource name")
+    heal_parser.add_argument("--report", "-r", help="Write drift report JSON to this path")
+    heal_parser.add_argument(
+        "--consumer-dir",
+        "--target-dir",
+        dest="consumer_dir",
+        help="Directory of consumer code to patch (.ts, .tsx, .py)",
+    )
+    heal_parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Write staged consumer patches to disk (default: dry-run)",
+    )
+    heal_parser.set_defaults(func=cmd_heal)
 
     # Studio (Interactive Web UI)
     studio_parser = subparsers.add_parser("studio", help="Launch the interactive in-browser Datapi Studio UI")
