@@ -1,5 +1,5 @@
 """
-Self-Maintaining API Autonomous PR & Patch Generator.
+Schema-drift consumer patch & PR generator.
 Generates code migration patches, GitHub PR bodies, and consumer client upgrade instructions
 when a schema change or API drift occurs.
 """
@@ -32,7 +32,7 @@ def generate_migration_summary(diff: SchemaDiff) -> str:
 def generate_pr_markdown(diff: SchemaDiff, base_version: str = "1.0.0", next_version: str = "1.1.0") -> str:
     """
     Generates a ready-to-publish GitHub Pull Request body for consumer codebases.
-    Direct implementation of the 'Self-Maintaining APIs' paradigm.
+    Drafts a PR for human review — patches are verified, merges stay human.
     """
     breaking = diff.breaking_changes
     non_breaking = diff.non_breaking_changes
@@ -46,7 +46,7 @@ def generate_pr_markdown(diff: SchemaDiff, base_version: str = "1.0.0", next_ver
     pr = f"""## 🤖 Automated API Maintenance: `{diff.new_resource}` Schema Upgrade
 
 {badge}
-> **Generated automatically by Datapi Self-Maintaining Engine.**  
+> **Drafted by Datapi SelfHeal — verified patch, human-gated merge.**  
 > This Pull Request updates the data contracts, models, and endpoints for `{diff.new_resource}` from version `{base_version}` to `{next_version}`.
 
 ---

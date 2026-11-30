@@ -1,5 +1,5 @@
 """
-Datapi: Raw data in. Production APIs out.
+Datapi: Build APIs. Keep them reliable.
 """
 
 __version__ = "0.2.0"

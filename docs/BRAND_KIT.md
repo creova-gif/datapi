@@ -1,6 +1,6 @@
 # datapi — Official Brand Identity & Design System
 
-> "Raw data in. Production APIs out."
+> "Build APIs. Keep them reliable."
 
 This document details the visual identity, design tokens, logo rules, and typography for **datapi** (derived from the official `docs/brand-kit.html`).
 
@@ -11,8 +11,8 @@ This document details the visual identity, design tokens, logo rules, and typogr
 - **Company & Tool Name**: `datapi`
 - **Casing**: Strictly lowercase (**datapi**). Never capitalize as "Datapi", "DataPI", or "DataApi".
 - **Typography**: Space Grotesk Bold (`font-weight: 700`), tight tracking (`letter-spacing: -0.02em` / `-2px`).
-- **Tagline**: *"Raw data in. Production APIs out."*
-- **Positioning**: The autonomous schema-to-API engine that turns raw data files into containerized microservices, type-safe SDKs, and self-healing pull requests in sub-50ms.
+- **Tagline**: *"Build APIs. Keep them reliable."*
+- **Positioning**: The schema-to-API engine that turns raw data files into containerized microservices, type-safe SDKs, and human-gated drift patches in sub-50ms. Never "autonomous", never "self-healing" — patches are verified, merges stay human.
 
 ---
 

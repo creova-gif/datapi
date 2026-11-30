@@ -1,6 +1,6 @@
 # datapi Master Architecture & 10x Moat Blueprint
 
-> **Vision:** Anyone, anywhere drops any dataset, schema, or legacy database dump and instantly gets a production-grade, self-maintaining API microservice with zero dev-ops friction, interactive browser execution, and automated client maintenance.
+> **Vision:** Anyone, anywhere drops any dataset, schema, or legacy database dump and instantly gets a production-grade, continuously tested API microservice with zero dev-ops friction, interactive browser execution, and human-gated client maintenance.
 
 ---
 
@@ -91,4 +91,4 @@ To make datapi **10x better than any developer company**, the web UI must not be
 3. **Phase 3 — Live Database Introspection & Hosted Automation (Planned):**
    - [ ] Live PostgreSQL / MySQL wire-protocol introspection (`--db-uri`).
    - [ ] Pyodide WebAssembly in-browser FastAPI runtime execution inside Studio.
-   - [ ] Hosted GitHub App webhook bot for autonomous pull requests across downstream repositories.
+   - [ ] Hosted GitHub App webhook bot for automated drift pull requests across downstream repositories.

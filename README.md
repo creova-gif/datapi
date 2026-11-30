@@ -2,7 +2,7 @@
 
 <img src="datapi/studio/assets/datapi-logo.svg" alt="datapi logo" width="380" />
 
-### Raw data in. Production APIs out.
+### Build APIs. Keep them reliable.
 
 **Deterministic zero-dependency Python compiler that turns raw datasets into tested FastAPI services, OpenAPI 3.1 contracts, typed Python/TypeScript SDKs, DuckDB analytics, and secret-hardened GCP/AWS Terraform.**
 

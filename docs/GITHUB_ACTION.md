@@ -5,7 +5,7 @@
 
 ## 1. The 3-Line Promise
 
-Turn any CSV, JSON, or SQLite dataset into a self-maintaining, continuously tested REST API inside your GitHub Actions pipeline:
+Turn any CSV, JSON, or SQLite dataset into a continuously tested REST API inside your GitHub Actions pipeline:
 
 ```yaml
 - name: Generate & Verify Data API
