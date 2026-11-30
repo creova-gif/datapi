@@ -50,24 +50,31 @@ pytest tests/   →  15 passed
 - Docker non-root check runs in CI (`id -u != 0` assertion).
 - Memory-backend output verified byte-identical vs pre-sqlite main.
 
-## Accessibility evaluation (axe-core 4.10 via jsdom)
+## Accessibility evaluation (axe-core via jsdom, then real Chromium)
 
-Executed 2026-11-30 against `datapi/studio/index.html` and a generated
+Executed against `datapi/studio/index.html` and a generated
 `docs/api-reference.html` sample:
 
 | Surface | Before | After fixes | Status |
 |---|---|---|---|
-| Studio (`datapi studio`) | 6 violations: 3 critical (button-name, label×8, select-name), 3 moderate (heading-order, landmark-unique, region) | **0 violations** | ✅ |
-| Generated `docs/api-reference.html` | 1 moderate (`region` — content outside landmarks) | **0 violations** | ✅ |
+| Studio — axe-core 4.10 via jsdom | 6 violations: 3 critical (button-name, label×8, select-name), 3 moderate (heading-order, landmark-unique, region) | **0 violations** | ✅ |
+| Studio — axe-core via Playwright + real Chromium (headless shell 159) | 4 violations: color-contrast×33 nodes, landmark-one-main, page-has-heading-one, scrollable-region-focusable×3 | **0 violations** (34 rules passed) | ✅ |
+| Generated `docs/api-reference.html` — jsdom | 1 moderate (`region`) | **0 violations** | ✅ |
+| Generated `docs/api-reference.html` — real Chromium | 1 serious: color-contrast on POST method badge (dark ink on `#2348D8` = 2.82:1) | **0 violations** (22 rules passed) | ✅ |
 
-Fixes shipped on this branch: `aria-label` on all form controls, modals
-(`role="dialog"`), views/terminal (`role="region"`), asides→regions for
-app-shell semantics, h4→h3 heading-order correction, `<header>`/`<main>`
-landmarks in the generated docs template.
+Fixes shipped: `aria-label` on all form controls, modals (`role="dialog"`),
+views/terminal (`role="region"`), asides→regions for app-shell semantics,
+h4→h3 heading order, `<header>`/`<main>` landmarks in generated docs;
+then the real-browser pass caught what jsdom could not (no CSS applied):
+muted slate `#5A6478`→`#8A94A8` and accent blue `#2348D8`→`#6B8AFF` for
+text (both now ≥4.5:1 on all dark surfaces), `role="main"` + sr-only `<h1>`
+in Studio, `tabindex="0"` on the three scrollable regions, and
+luminance-aware ink selection (`_badge_ink`) for generated method badges
+(white ink on the dark POST blue, dark ink elsewhere).
 
-Caveat: jsdom does not apply CSS or run the Studio's Tailwind CDN script —
-contrast and dynamic-state checks are limited; a browser-driven axe pass
-(Playwright) remains a nice-to-have.
+Method note: the first pass used jsdom; the second used `@axe-core/playwright`
+in headless Chromium over `python3 -m http.server` — the same engine users'
+browsers run.
 
 ## Not yet covered (honest gaps)
 
@@ -75,4 +82,6 @@ contrast and dynamic-state checks are limited; a browser-driven axe pass
 - No load/soak test beyond the in-process benchmarks in PERFORMANCE_REPORT.md.
 - Studio DOM tests are shallow (6 static checks); no browser-driven Playwright suite.
 - `serve` is tested as a local scaffold, not under concurrent load.
-- axe run is jsdom-based, not a real-browser pass (see caveat above).
+- axe coverage is the initial page state in a real browser; modal-open and
+  view-switch states are covered statically (roles/labels) but not re-audited
+  dynamically.
