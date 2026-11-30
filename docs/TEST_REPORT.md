@@ -50,9 +50,29 @@ pytest tests/   →  15 passed
 - Docker non-root check runs in CI (`id -u != 0` assertion).
 - Memory-backend output verified byte-identical vs pre-sqlite main.
 
+## Accessibility evaluation (axe-core 4.10 via jsdom)
+
+Executed 2026-11-30 against `datapi/studio/index.html` and a generated
+`docs/api-reference.html` sample:
+
+| Surface | Before | After fixes | Status |
+|---|---|---|---|
+| Studio (`datapi studio`) | 6 violations: 3 critical (button-name, label×8, select-name), 3 moderate (heading-order, landmark-unique, region) | **0 violations** | ✅ |
+| Generated `docs/api-reference.html` | 1 moderate (`region` — content outside landmarks) | **0 violations** | ✅ |
+
+Fixes shipped on this branch: `aria-label` on all form controls, modals
+(`role="dialog"`), views/terminal (`role="region"`), asides→regions for
+app-shell semantics, h4→h3 heading-order correction, `<header>`/`<main>`
+landmarks in the generated docs template.
+
+Caveat: jsdom does not apply CSS or run the Studio's Tailwind CDN script —
+contrast and dynamic-state checks are limited; a browser-driven axe pass
+(Playwright) remains a nice-to-have.
+
 ## Not yet covered (honest gaps)
 
 - No coverage metric tooling wired into CI yet (unittest count only).
 - No load/soak test beyond the in-process benchmarks in PERFORMANCE_REPORT.md.
-- Studio DOM tests are shallow (6); no browser-driven Playwright suite.
+- Studio DOM tests are shallow (6 static checks); no browser-driven Playwright suite.
 - `serve` is tested as a local scaffold, not under concurrent load.
+- axe run is jsdom-based, not a real-browser pass (see caveat above).

@@ -88,9 +88,10 @@ API services." Baseline `main` @ `b8f1bbc` → final `443e51a` (+ docs PR).
 2. First external release tag + Homebrew version bump.
 3. Hosted platform (Approach B): auth, tenancy, metering — unbuilt.
 4. Optional: coverage tooling, Playwright suite for Studio, a11y audit run.
-5. SmallCloud/EdgeGate: evaluated and **deferred** — see ROADMAP/known
-   limitations; scoped API keys + Fly/Cloud Run bundles cover the current
-   need without new dependencies.
+5. SmallCloud/EdgeGate: formally evaluated in
+   `docs/INTEGRATION_EVALUATION.md` — **deferred** (unverified deploy target;
+   would break zero-dep portability). Scoped API keys + existing bundles
+   cover current needs.
 
 ## Recommended next release decision
 
