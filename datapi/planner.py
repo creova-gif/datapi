@@ -25,6 +25,7 @@ class APIPlan:
     mock_count: int = 0
     rate_limiting_enabled: bool = False
     additional_schemas: List[SchemaDef] = field(default_factory=list)
+    db_backend: str = "memory"
 
     @property
     def all_schemas(self) -> List[SchemaDef]:
@@ -45,7 +46,10 @@ def create_api_plan(
     auth_enabled: Optional[bool] = None,
     mock_count: int = 0,
     additional_schemas: Optional[List[SchemaDef]] = None,
+    db_backend: str = "memory",
 ) -> APIPlan:
+    if db_backend not in ("memory", "sqlite"):
+        raise ValueError(f"Unsupported db_backend '{db_backend}'. Expected 'memory' or 'sqlite'.")
     if isinstance(schema, list):
         if not schema:
             raise ValueError("Schema list cannot be empty")
@@ -65,6 +69,7 @@ def create_api_plan(
         filter_fields=[f.name for f in primary_schema.fields if f.is_filter_candidate and not f.is_primary_key],
         mock_count=mock_count,
         additional_schemas=extra_schemas,
+        db_backend=db_backend,
     )
 
     if auth_enabled is not None:
