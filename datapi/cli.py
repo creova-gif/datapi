@@ -11,6 +11,7 @@ from typing import Optional
 import webbrowser
 from pathlib import Path
 
+from datapi import __version__
 from datapi.infer import SchemaDef, FieldDef, infer_from_file, infer_from_directory
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project
@@ -285,6 +286,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="datapi",
         description="Datapi: Build APIs. Keep them reliable. Schema-to-API engine generating OpenAPI 3.1, FastAPI, and multi-cloud Terraform.",
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # Inspect
