@@ -1639,6 +1639,24 @@ def test_hostile_query_and_body_inputs_do_not_crash():
     assert res.status_code == 400
 {create_contract}{auth_contract}'''
 
+def _badge_ink(bg: str) -> str:
+    """Return the higher-contrast ink color ('#060A15' or '#FFFFFF') for a badge background."""
+    try:
+        r, g, b = (int(bg[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    except (ValueError, IndexError):
+        return "#060A15"
+
+    def _lin(c: float) -> float:
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    lum = 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+    ink_lum = 0.0031  # relative luminance of '#060A15'
+    paper_lum = 1.0
+    cr_ink = (max(lum, ink_lum) + 0.05) / (min(lum, ink_lum) + 0.05)
+    cr_paper = (max(lum, paper_lum) + 0.05) / (min(lum, paper_lum) + 0.05)
+    return "#060A15" if cr_ink >= cr_paper else "#FFFFFF"
+
+
 def generate_api_docs_html(plan: APIPlan, spec: Dict[str, Any]) -> str:
     """Renders a zero-dependency, brand-aligned static API reference page.
 
@@ -1679,7 +1697,7 @@ def generate_api_docs_html(plan: APIPlan, spec: Dict[str, Any]) -> str:
             color = method_colors.get(m, "#93A0B8")
             rows.append(
                 f"<div class='ep'>"
-                f"<span class='method' style='background:{color}'>{esc(m.upper())}</span>"
+                f"<span class='method' style='background:{color};color:{_badge_ink(color)}'>{esc(m.upper())}</span>"
                 f"<code class='path'>{esc(path)}</code>"
                 f"<span class='summary'>{esc(op.get('summary', ''))}</span>"
                 f"<div class='meta'>responses: {esc(responses)}</div>"

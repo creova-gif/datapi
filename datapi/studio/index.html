@@ -50,7 +50,7 @@
               panel: '#0E1528',
               panel2: '#111A30',
               line: '#1E2A45',
-              slate: '#5A6478',
+              slate: '#8A94A8',
               slateLight: '#93A0B8',
               text: '#E9EDF5',
               danger: '#FF5C5C',
@@ -132,7 +132,7 @@
     /* Line numbers */
     .line-numbers {
       user-select: none;
-      color: #5A6478;
+      color: #8A94A8;
       text-align: right;
       padding-right: 1rem;
       font-family: 'IBM Plex Mono', monospace;
@@ -170,12 +170,12 @@
   </style>
 </head>
 <body class="h-full bg-[#060A15] text-[#E9EDF5] font-sans flex flex-col overflow-hidden select-none bg-dots">
-
   <!-- ========================================================================= -->
   <!-- 1. TOP FLOATING ISLAND HEADER & MODE SELECTOR                             -->
   <!-- ========================================================================= -->
   <header class="h-12 bg-[#0E1528]/90 backdrop-blur-xl border-b border-[#1E2A45] flex items-center justify-between px-4 z-40 shrink-0 shadow-lg">
-    
+    <h1 class="sr-only">datapi Studio — dataset-to-API workbench</h1>
+
     <!-- Left: Window Controls, Logo & Breadcrumb -->
     <div class="flex items-center gap-3">
       <!-- macOS Window Controls -->
@@ -202,7 +202,7 @@
 
       <!-- Workspace Path Breadcrumb -->
       <div class="hidden lg:flex items-center gap-1.5 text-xs text-[#93A0B8]">
-        <span class="text-[#5A6478] font-medium">datapi-workspace</span>
+        <span class="text-[#8A94A8] font-medium">datapi-workspace</span>
         <span class="text-zinc-600">/</span>
         <span id="breadcrumb-res" class="font-medium text-zinc-200">customers-service</span>
         <span class="text-zinc-600">/</span>
@@ -229,7 +229,7 @@
     <div class="flex items-center gap-2">
       <!-- Global Command Palette Trigger -->
       <button id="btn-cmd-palette" class="flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#060A15] border border-[#1E2A45] text-xs text-[#93A0B8] hover:border-[#2348D8] hover:text-white transition">
-        <svg class="w-3.5 h-3.5 text-[#5A6478]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <svg class="w-3.5 h-3.5 text-[#8A94A8]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
         </svg>
         <span class="text-[11px] hidden sm:inline">Search...</span>
@@ -269,30 +269,30 @@
     <!-- ======================================================================= -->
     <!-- VIEW 1: STUDIO WORKBENCH (IDE + Live Simulator + Terminal)              -->
     <!-- ======================================================================= -->
-    <div id="view-workbench" role="region" aria-label="API workbench" class="flex-1 flex overflow-hidden">
+    <div id="view-workbench" role="main" aria-label="API workbench" class="flex-1 flex overflow-hidden">
       <!-- 2A. LEFT ACTIVITY BAR (48px Rail) -->
       <div role="region" aria-label="View switcher rail" class="w-12 bg-[#060A15] border-r border-[#1E2A45] flex flex-col items-center justify-between py-2 shrink-0 z-20">
         <div class="flex flex-col items-center gap-1 w-full">
           <button id="act-btn-explorer" data-panel="panel-explorer" class="activity-btn w-full h-11 flex items-center justify-center text-white relative transition group border-l-2 border-[#2348D8]" title="Explorer (Files & Schema)">
-            <svg class="w-5 h-5 text-[#2348D8]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-5 h-5 text-[#6B8AFF]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
             </svg>
             <span class="sr-only">Explorer</span>
           </button>
-          <button id="act-btn-agent" data-panel="panel-agent" class="activity-btn w-full h-11 flex items-center justify-center text-[#5A6478] hover:text-white relative transition group border-l-2 border-transparent" title="Generation Pipeline Tasks">
+          <button id="act-btn-agent" data-panel="panel-agent" class="activity-btn w-full h-11 flex items-center justify-center text-[#8A94A8] hover:text-white relative transition group border-l-2 border-transparent" title="Generation Pipeline Tasks">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
             </svg>
             <span class="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#3DDC97]"></span>
             <span class="sr-only">Generation Pipeline</span>
           </button>
-          <button id="act-btn-simulator" data-panel="panel-simulator" class="activity-btn w-full h-11 flex items-center justify-center text-[#5A6478] hover:text-white relative transition group border-l-2 border-transparent" title="Live API Client Simulator">
+          <button id="act-btn-simulator" data-panel="panel-simulator" class="activity-btn w-full h-11 flex items-center justify-center text-[#8A94A8] hover:text-white relative transition group border-l-2 border-transparent" title="Live API Client Simulator">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M13 10V3L4 14h7v7l9-11h-7z"/>
             </svg>
             <span class="sr-only">Live Simulator</span>
           </button>
-          <button id="act-btn-data" data-panel="panel-data" class="activity-btn w-full h-11 flex items-center justify-center text-[#5A6478] hover:text-white relative transition group border-l-2 border-transparent" title="Dataset Ingestion & Presets">
+          <button id="act-btn-data" data-panel="panel-data" class="activity-btn w-full h-11 flex items-center justify-center text-[#8A94A8] hover:text-white relative transition group border-l-2 border-transparent" title="Dataset Ingestion & Presets">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"/>
             </svg>
@@ -300,7 +300,7 @@
           </button>
         </div>
         <div class="flex flex-col items-center gap-2 w-full">
-          <button id="btn-toggle-terminal" class="w-full h-10 flex items-center justify-center text-[#5A6478] hover:text-[#93A0B8] transition" title="Toggle Integrated Terminal (Ctrl+`)">
+          <button id="btn-toggle-terminal" class="w-full h-10 flex items-center justify-center text-[#8A94A8] hover:text-[#93A0B8] transition" title="Toggle Integrated Terminal (Ctrl+`)">
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
             </svg>
@@ -312,14 +312,14 @@
       <div id="sidebar-container" role="region" aria-label="Dataset explorer" class="w-64 bg-[#0A0F1E] border-r border-[#1E2A45] flex flex-col shrink-0 overflow-y-auto">
         <div class="h-9 px-3 border-b border-[#1E2A45] flex items-center justify-between text-[11px] font-semibold text-[#93A0B8] uppercase tracking-wider">
           <span id="sidebar-title">Explorer</span>
-          <span class="text-[10px] font-mono text-[#5A6478]">WASM ACTIVE</span>
+          <span class="text-[10px] font-mono text-[#8A94A8]">WASM ACTIVE</span>
         </div>
         <div id="panel-explorer" class="sidebar-panel p-2 flex flex-col gap-3">
           <div>
             <div class="px-2 py-1 flex items-center justify-between">
               <span class="text-[10px] font-mono text-[#93A0B8] font-bold tracking-wider uppercase">WORKSPACE</span>
               <div class="flex items-center gap-1.5">
-                <span id="sidebar-file-count" class="text-[10px] font-mono text-[#5A6478]">7 files</span>
+                <span id="sidebar-file-count" class="text-[10px] font-mono text-[#8A94A8]">7 files</span>
                 <button id="btn-upload-dataset" type="button" class="px-2 py-0.5 rounded bg-[#111A30] hover:bg-[#2348D8] text-blue-400 hover:text-white border border-[#1E2A45] transition flex items-center gap-1 cursor-pointer font-sans normal-case text-[10px] font-semibold" title="Upload CSV or JSON Dataset">
                   <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
@@ -347,11 +347,11 @@
                 </svg>
               </div>
               <div class="text-[11px] font-medium text-white group-hover:text-[#3DDC97] transition">Drop .csv or .json here</div>
-              <div class="text-[9px] text-[#5A6478]">Client-side zero server latency</div>
+              <div class="text-[9px] text-[#8A94A8]">Client-side zero server latency</div>
             </div>
           </div>
           <div>
-            <div class="text-[10px] font-mono text-[#5A6478] px-2 py-1 flex items-center justify-between uppercase">
+            <div class="text-[10px] font-mono text-[#8A94A8] px-2 py-1 flex items-center justify-between uppercase">
               <span>Active Schema</span>
               <span id="sidebar-field-count" class="text-[#3DDC97]">7 fields</span>
             </div>
@@ -370,11 +370,11 @@
           </div>
           <div class="flex items-center justify-between pt-1">
             <span class="text-xs text-white">API Key Auth Guard</span>
-            <input type="checkbox" id="cfg-auth" aria-label="API key auth guard" checked class="rounded bg-[#0E1528] border-[#1E2A45] text-[#2348D8]">
+            <input type="checkbox" id="cfg-auth" aria-label="API key auth guard" checked class="rounded bg-[#0E1528] border-[#1E2A45] text-[#6B8AFF]">
           </div>
           <div class="flex items-center justify-between">
             <span class="text-xs text-white">In-Memory SQLite DB</span>
-            <input type="checkbox" id="cfg-sqlite" aria-label="In-memory SQLite DB" checked class="rounded bg-[#0E1528] border-[#1E2A45] text-[#2348D8]">
+            <input type="checkbox" id="cfg-sqlite" aria-label="In-memory SQLite DB" checked class="rounded bg-[#0E1528] border-[#1E2A45] text-[#6B8AFF]">
           </div>
         </div>
         <div id="panel-simulator" class="sidebar-panel p-3 hidden flex flex-col gap-2">
@@ -418,7 +418,7 @@
             <span id="copy-status-text">Copy</span>
           </button>
         </div>
-        <div class="h-6 bg-[#0A0F1E] border-b border-[#1E2A45]/50 px-4 flex items-center text-[11px] text-[#5A6478] font-mono gap-1.5 shrink-0">
+        <div class="h-6 bg-[#0A0F1E] border-b border-[#1E2A45]/50 px-4 flex items-center text-[11px] text-[#8A94A8] font-mono gap-1.5 shrink-0">
           <span>workspace</span><span>&rsaquo;</span><span id="ec-path-folder" class="text-[#93A0B8]">app</span><span>&rsaquo;</span><span id="ec-path-filename" class="text-white">main.py</span><span id="ec-path-symbol" class="text-[#3DDC97] hidden"></span>
         </div>
         <div id="workbench-editor-container" class="flex-1 flex overflow-hidden bg-[#0A0F1E] relative">
@@ -451,18 +451,18 @@
               <span>Live API Client</span>
             </button>
           </div>
-          <span class="text-[10px] font-mono text-[#5A6478] uppercase">Sub-5ms WASM</span>
+          <span class="text-[10px] font-mono text-[#8A94A8] uppercase">Sub-5ms WASM</span>
         </div>
-        <div id="view-agent-panel" class="flex-1 flex flex-col p-3 overflow-y-auto gap-3.5">
+        <div id="view-agent-panel" tabindex="0" class="flex-1 flex flex-col p-3 overflow-y-auto gap-3.5">
           <div class="p-3 rounded-2xl glass-card flex flex-col gap-1.5">
             <div class="flex items-center justify-between text-[11px] font-mono text-[#93A0B8]">
-              <span class="flex items-center gap-1.5 font-semibold text-[#2348D8]">CURRENT AGENT GOAL</span>
+              <span class="flex items-center gap-1.5 font-semibold text-[#6B8AFF]">CURRENT AGENT GOAL</span>
               <span class="text-[#3DDC97] font-semibold">ACTIVE</span>
             </div>
             <p id="agent-goal-text" class="text-xs text-white font-medium">Synthesize zero-downtime microservice, Pydantic models, and typed client SDKs.</p>
           </div>
           <div class="flex flex-col gap-1.5">
-            <span class="text-[10px] font-mono uppercase text-[#5A6478] font-semibold tracking-wider">Engineering Plan</span>
+            <span class="text-[10px] font-mono uppercase text-[#8A94A8] font-semibold tracking-wider">Engineering Plan</span>
             <div class="flex flex-col gap-1 text-xs">
               <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60"><span class="text-[#3DDC97] font-bold flex items-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><polyline points="20 6 9 17 4 12"/></svg></span><span class="text-zinc-200">Ingest data format & infer strict types</span></div>
               <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60"><span class="text-[#3DDC97] font-bold flex items-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><polyline points="20 6 9 17 4 12"/></svg></span><span class="text-zinc-200">Detect primary key & foreign keys</span></div>
@@ -472,10 +472,10 @@
             </div>
           </div>
           <div class="flex-1 flex flex-col gap-1.5 min-h-[160px]">
-            <span class="text-[10px] font-mono uppercase text-[#5A6478] font-semibold tracking-wider">Agent Execution Trace</span>
-            <div id="agent-trace-log" class="flex-1 p-2.5 rounded-2xl bg-[#060A15] border border-[#1E2A45] font-mono text-[11px] text-zinc-400 overflow-y-auto leading-relaxed flex flex-col gap-1">
-              <span class="text-[#5A6478]">[18:00:01] Initialized datapi Cognitive Runtime</span>
-              <span class="text-[#2348D8]">[18:00:02] Analyzing input dataset (5 records detected)</span>
+            <span class="text-[10px] font-mono uppercase text-[#8A94A8] font-semibold tracking-wider">Agent Execution Trace</span>
+            <div id="agent-trace-log" tabindex="0" class="flex-1 p-2.5 rounded-2xl bg-[#060A15] border border-[#1E2A45] font-mono text-[11px] text-zinc-400 overflow-y-auto leading-relaxed flex flex-col gap-1">
+              <span class="text-[#8A94A8]">[18:00:01] Initialized datapi Cognitive Runtime</span>
+              <span class="text-[#6B8AFF]">[18:00:02] Analyzing input dataset (5 records detected)</span>
               <span class="text-zinc-300">[18:00:02] Inferred 7 attributes: id, full_name, email, plan_tier, account_balance, is_active, created_at</span>
               <span class="text-zinc-300">[18:00:03] Selected 'customer_id' as Primary Key</span>
               <span class="text-[#3DDC97]">[18:00:03] Generated 25 synthetic records for testing</span>
@@ -488,7 +488,7 @@
           <div class="flex flex-col gap-1.5">
             <div class="flex items-center justify-between text-[10px] font-mono text-[#93A0B8]">
               <span>ENDPOINT REQUEST</span>
-              <span id="sim-record-count-badge" class="text-[#5A6478]">30 records in memory</span>
+              <span id="sim-record-count-badge" class="text-[#8A94A8]">30 records in memory</span>
             </div>
             <div class="flex items-center gap-1.5">
               <select id="sim-method-select" aria-label="HTTP method" class="bg-[#0E1528] border border-[#1E2A45] rounded-xl px-2.5 py-1.5 text-xs font-mono font-semibold text-[#3DDC97] focus:outline-none">
@@ -503,7 +503,7 @@
           <div id="sim-body-container" class="hidden flex-col gap-1">
             <div class="flex items-center justify-between text-[10px] font-mono text-[#93A0B8]">
               <span>JSON PAYLOAD</span>
-              <span class="text-[#5A6478]">application/json</span>
+              <span class="text-[#8A94A8]">application/json</span>
             </div>
             <textarea id="sim-payload-input" aria-label="JSON request payload" rows="3" class="w-full bg-[#0E1528] border border-[#1E2A45] rounded-xl p-2 text-xs font-mono text-zinc-300 focus:outline-none resize-none"></textarea>
           </div>
@@ -609,7 +609,7 @@
             <div class="flex justify-between text-[#93A0B8]"><span>Rows Ingested</span><span id="node-raw-rows" class="text-[#3DDC97] font-semibold">5 seed rows</span></div>
             <div class="flex justify-between text-[#93A0B8]"><span>Parse Latency</span><span id="node-raw-latency" class="text-[#3DDC97]">0.8ms</span></div>
           </div>
-          <div class="flex items-center justify-between text-[10px] text-[#5A6478] font-mono">
+          <div class="flex items-center justify-between text-[10px] text-[#8A94A8] font-mono">
             <span>Input: None</span>
             <span class="text-blue-400 font-semibold">Output <span class="inline-flex"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></span>
           </div>
@@ -629,7 +629,7 @@
             <div class="flex justify-between text-[#93A0B8]"><span>Inferred Fields</span><span id="node-schema-fields" class="text-white">7 attributes</span></div>
             <div class="flex justify-between text-[#93A0B8]"><span>Breaking Drift</span><span class="text-[#3DDC97]">0 detected</span></div>
           </div>
-          <div class="flex items-center justify-between text-[10px] text-[#5A6478] font-mono">
+          <div class="flex items-center justify-between text-[10px] text-[#8A94A8] font-mono">
             <span>Input: Records</span>
             <span class="text-[#3DDC97] font-semibold">Output <span class="inline-flex"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></span>
           </div>
@@ -649,7 +649,7 @@
             <div class="flex justify-between text-[#93A0B8]"><span>Pagination</span><span class="text-white">Keyset Cursor</span></div>
             <div class="flex justify-between text-[#93A0B8]"><span>Decimals</span><span class="text-[#3DDC97]">Precision Safe</span></div>
           </div>
-          <div class="flex items-center justify-between text-[10px] text-[#5A6478] font-mono">
+          <div class="flex items-center justify-between text-[10px] text-[#8A94A8] font-mono">
             <span>Input: Schemas</span>
             <span class="text-indigo-400 font-semibold">Output <span class="inline-flex"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></span>
           </div>
@@ -669,7 +669,7 @@
             <div class="flex justify-between text-[#93A0B8]"><span>Windowing</span><span class="text-white">7-Day Moving Avg</span></div>
             <div class="flex justify-between text-[#93A0B8]"><span>Vector Scan</span><span class="text-[#3DDC97]">2.4ms P99</span></div>
           </div>
-          <div class="flex items-center justify-between text-[10px] text-[#5A6478] font-mono">
+          <div class="flex items-center justify-between text-[10px] text-[#8A94A8] font-mono">
             <span>Input: Records</span>
             <span class="text-yellow-400 font-semibold">Output <span class="inline-flex"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></span>
           </div>
@@ -689,7 +689,7 @@
             <div class="flex justify-between text-[#93A0B8]"><span>Python SDK</span><span class="text-white">sdk/client.py</span></div>
             <div class="flex justify-between text-[#93A0B8]"><span>429 Retries</span><span class="text-[#3DDC97]">Exp + Jitter</span></div>
           </div>
-          <div class="flex items-center justify-between text-[10px] text-[#5A6478] font-mono">
+          <div class="flex items-center justify-between text-[10px] text-[#8A94A8] font-mono">
             <span>Input: OpenAPI</span>
             <span class="text-blue-400 font-semibold">Output <span class="inline-flex"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></span>
           </div>
@@ -709,7 +709,7 @@
             <div class="flex justify-between text-[#93A0B8]"><span>Scaling</span><span class="text-white">0 -> 10 Instances</span></div>
             <div class="flex justify-between text-[#93A0B8]"><span>Secrets</span><span class="text-[#3DDC97]">Secret Manager</span></div>
           </div>
-          <div class="flex items-center justify-between text-[10px] text-[#5A6478] font-mono">
+          <div class="flex items-center justify-between text-[10px] text-[#8A94A8] font-mono">
             <span>Input: Docker</span>
             <span class="text-purple-400 font-semibold">Production Ready</span>
           </div>
@@ -816,7 +816,7 @@
             <div class="font-display text-3xl font-bold text-white tracking-tight">100%</div>
             <div class="flex items-center gap-1.5 text-xs text-[#3DDC97] mt-1 font-mono">
               <span>● 0 Breaking Changes</span>
-              <span class="text-[#5A6478]">· Inferred</span>
+              <span class="text-[#8A94A8]">· Inferred</span>
             </div>
           </div>
         </div>
@@ -831,7 +831,7 @@
             <div class="font-display text-3xl font-bold text-[#3DDC97] tracking-tight">1.8 ms</div>
             <div class="flex items-center gap-1.5 text-xs text-[#3DDC97] mt-1 font-mono">
               <span class="px-1.5 py-0.2 rounded-full bg-[#3DDC97]/20 text-[#3DDC97]">SUB-5MS WASM</span>
-              <span class="text-[#5A6478]">· AVX-512</span>
+              <span class="text-[#8A94A8]">· AVX-512</span>
             </div>
           </div>
         </div>
@@ -846,7 +846,7 @@
             <div class="font-display text-3xl font-bold text-white tracking-tight">6 Routes</div>
             <div class="flex items-center gap-1.5 text-xs text-blue-400 mt-1 font-mono">
               <span>CRUD + /analytics</span>
-              <span class="text-[#5A6478]">· OpenAPI 3.1</span>
+              <span class="text-[#8A94A8]">· OpenAPI 3.1</span>
             </div>
           </div>
         </div>
@@ -925,7 +925,7 @@
             <div class="flex-1 bg-[#1E2A45] rounded-full h-[5%]"></div>
           </div>
 
-          <div class="flex items-center justify-between text-[10px] font-mono text-[#5A6478]">
+          <div class="flex items-center justify-between text-[10px] font-mono text-[#8A94A8]">
             <span>&lt; 0.5ms</span>
             <span class="text-[#3DDC97] font-semibold">1.8ms (Peak)</span>
             <span>&gt; 5.0ms</span>
@@ -966,7 +966,7 @@
             <div class="flex items-center gap-2">
               <span class="w-2.5 h-2.5 rounded-full bg-[#3DDC97]"></span>
               <span class="font-display font-bold text-sm text-white">API Traffic Density Matrix</span>
-              <span class="text-xs font-mono text-[#5A6478]">· Hourly Ingestion</span>
+              <span class="text-xs font-mono text-[#8A94A8]">· Hourly Ingestion</span>
             </div>
             <div class="flex items-center gap-1.5 text-[10px] font-mono text-[#93A0B8]">
               <span>Low</span>
@@ -982,7 +982,7 @@
           <div class="grid grid-cols-7 gap-2 pt-2">
             <!-- Sun -->
             <div class="flex flex-col gap-1.5 items-center">
-              <span class="text-[10px] font-mono text-[#5A6478]">Sun</span>
+              <span class="text-[10px] font-mono text-[#8A94A8]">Sun</span>
               <div class="w-full h-6 rounded bg-[#1E2A45]/80"></div>
               <div class="w-full h-6 rounded bg-[#3DDC97]/40"></div>
               <div class="w-full h-6 rounded bg-[#3DDC97]"></div>
@@ -990,7 +990,7 @@
             </div>
             <!-- Mon -->
             <div class="flex flex-col gap-1.5 items-center">
-              <span class="text-[10px] font-mono text-[#5A6478]">Mon</span>
+              <span class="text-[10px] font-mono text-[#8A94A8]">Mon</span>
               <div class="w-full h-6 rounded bg-[#3DDC97]/30"></div>
               <div class="w-full h-6 rounded bg-[#3DDC97]"></div>
               <div class="w-full h-6 rounded bg-[#D4FF3A] shadow-[0_0_8px_rgba(212,255,58,0.5)]"></div>
@@ -998,7 +998,7 @@
             </div>
             <!-- Tue -->
             <div class="flex flex-col gap-1.5 items-center">
-              <span class="text-[10px] font-mono text-[#5A6478]">Tue</span>
+              <span class="text-[10px] font-mono text-[#8A94A8]">Tue</span>
               <div class="w-full h-6 rounded bg-[#1E2A45]/80"></div>
               <div class="w-full h-6 rounded bg-[#3DDC97]/70"></div>
               <div class="w-full h-6 rounded bg-[#D4FF3A] shadow-[0_0_8px_rgba(212,255,58,0.5)]"></div>
@@ -1006,7 +1006,7 @@
             </div>
             <!-- Wed -->
             <div class="flex flex-col gap-1.5 items-center">
-              <span class="text-[10px] font-mono text-[#5A6478]">Wed</span>
+              <span class="text-[10px] font-mono text-[#8A94A8]">Wed</span>
               <div class="w-full h-6 rounded bg-[#3DDC97]/40"></div>
               <div class="w-full h-6 rounded bg-[#3DDC97]"></div>
               <div class="w-full h-6 rounded bg-[#3DDC97]/80"></div>
@@ -1014,7 +1014,7 @@
             </div>
             <!-- Thu -->
             <div class="flex flex-col gap-1.5 items-center">
-              <span class="text-[10px] font-mono text-[#5A6478]">Thu</span>
+              <span class="text-[10px] font-mono text-[#8A94A8]">Thu</span>
               <div class="w-full h-6 rounded bg-[#3DDC97]/20"></div>
               <div class="w-full h-6 rounded bg-[#3DDC97]/70"></div>
               <div class="w-full h-6 rounded bg-[#D4FF3A] shadow-[0_0_8px_rgba(212,255,58,0.5)]"></div>
@@ -1022,7 +1022,7 @@
             </div>
             <!-- Fri -->
             <div class="flex flex-col gap-1.5 items-center">
-              <span class="text-[10px] font-mono text-[#5A6478]">Fri</span>
+              <span class="text-[10px] font-mono text-[#8A94A8]">Fri</span>
               <div class="w-full h-6 rounded bg-[#3DDC97]/50"></div>
               <div class="w-full h-6 rounded bg-[#3DDC97]"></div>
               <div class="w-full h-6 rounded bg-[#3DDC97]/60"></div>
@@ -1030,7 +1030,7 @@
             </div>
             <!-- Sat -->
             <div class="flex flex-col gap-1.5 items-center">
-              <span class="text-[10px] font-mono text-[#5A6478]">Sat</span>
+              <span class="text-[10px] font-mono text-[#8A94A8]">Sat</span>
               <div class="w-full h-6 rounded bg-[#1E2A45]/80"></div>
               <div class="w-full h-6 rounded bg-[#3DDC97]/30"></div>
               <div class="w-full h-6 rounded bg-[#3DDC97]/50"></div>
@@ -1059,17 +1059,17 @@
             <!-- Jan -->
             <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
               <div class="w-full h-[35%] rounded-full bg-[#1E2A45] border border-[#2348D8]/30"></div>
-              <span class="text-[10px] font-mono text-[#5A6478]">Jan</span>
+              <span class="text-[10px] font-mono text-[#8A94A8]">Jan</span>
             </div>
             <!-- Feb -->
             <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
               <div class="w-full h-[48%] rounded-full bg-[#1E2A45] border border-[#2348D8]/30"></div>
-              <span class="text-[10px] font-mono text-[#5A6478]">Feb</span>
+              <span class="text-[10px] font-mono text-[#8A94A8]">Feb</span>
             </div>
             <!-- Mar -->
             <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
               <div class="w-full h-[62%] rounded-full bg-[#1E2A45] border border-[#2348D8]/30"></div>
-              <span class="text-[10px] font-mono text-[#5A6478]">Mar</span>
+              <span class="text-[10px] font-mono text-[#8A94A8]">Mar</span>
             </div>
             <!-- Apr (Highlight Pill with Tooltip badge from Image 5) -->
             <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end relative">
@@ -1082,12 +1082,12 @@
             <!-- May -->
             <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
               <div class="w-full h-[72%] rounded-full bg-[#1E2A45] border border-[#2348D8]/30"></div>
-              <span class="text-[10px] font-mono text-[#5A6478]">May</span>
+              <span class="text-[10px] font-mono text-[#8A94A8]">May</span>
             </div>
             <!-- Jun -->
             <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
               <div class="w-full h-[85%] rounded-full bg-[#1E2A45] border border-[#2348D8]/30"></div>
-              <span class="text-[10px] font-mono text-[#5A6478]">Jun</span>
+              <span class="text-[10px] font-mono text-[#8A94A8]">Jun</span>
             </div>
           </div>
 
@@ -1104,7 +1104,7 @@
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <span class="font-display font-bold text-sm text-white">Synthesized Route Endpoints</span>
-            <span class="text-xs font-mono text-[#5A6478]">· FastAPI v0.110+</span>
+            <span class="text-xs font-mono text-[#8A94A8]">· FastAPI v0.110+</span>
           </div>
           <button onclick="switchView('workbench')" class="text-xs text-blue-400 hover:text-white font-mono transition">View app/main.py <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
         </div>
@@ -1112,7 +1112,7 @@
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs font-mono">
             <thead>
-              <tr class="border-b border-[#1E2A45] text-[#5A6478] pb-2">
+              <tr class="border-b border-[#1E2A45] text-[#8A94A8] pb-2">
                 <th class="py-2">METHOD</th>
                 <th class="py-2">ROUTE</th>
                 <th class="py-2">DESCRIPTION</th>
@@ -1167,18 +1167,18 @@
         <button class="h-full flex items-center gap-1.5 text-white font-semibold border-b-2 border-[#2348D8] px-1">
           <span>TERMINAL</span>
         </button>
-        <button class="h-full flex items-center gap-1.5 text-[#5A6478] hover:text-white px-1">
+        <button class="h-full flex items-center gap-1.5 text-[#8A94A8] hover:text-white px-1">
           <span>OUTPUT</span>
         </button>
-        <button class="h-full flex items-center gap-1.5 text-[#5A6478] hover:text-white px-1">
+        <button class="h-full flex items-center gap-1.5 text-[#8A94A8] hover:text-white px-1">
           <span>PROBLEMS</span>
           <span class="text-[9px] px-1 rounded-full bg-[#0E1528] text-[#93A0B8]">0</span>
         </button>
       </div>
 
       <div class="flex items-center gap-2">
-        <span class="text-[11px] font-mono text-[#5A6478]">1: bash (datapi-env)</span>
-        <button id="btn-close-terminal" class="p-1 hover:text-white text-[#5A6478]" title="Hide Terminal Panel">
+        <span class="text-[11px] font-mono text-[#8A94A8]">1: bash (datapi-env)</span>
+        <button id="btn-close-terminal" class="p-1 hover:text-white text-[#8A94A8]" title="Hide Terminal Panel">
           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
           </svg>
@@ -1186,10 +1186,10 @@
       </div>
     </div>
 
-    <div id="terminal-screen" class="flex-1 p-2.5 font-mono text-[11px] text-zinc-300 overflow-y-auto leading-relaxed flex flex-col gap-0.5">
-      <div class="text-[#5A6478]">datapi Development Environment v0.2.0 (Browser Schema Inferrer)</div>
+    <div id="terminal-screen" tabindex="0" class="flex-1 p-2.5 font-mono text-[11px] text-zinc-300 overflow-y-auto leading-relaxed flex flex-col gap-0.5">
+      <div class="text-[#8A94A8]">datapi Development Environment v0.2.0 (Browser Schema Inferrer)</div>
       <div class="text-[#3DDC97] flex items-center gap-2">
-        <span class="text-[#5A6478]">datapi@workspace:~/service$</span>
+        <span class="text-[#8A94A8]">datapi@workspace:~/service$</span>
         <span>uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload</span>
       </div>
       <div class="text-zinc-400">INFO:     Will watch for changes in ['/workspace/app']</div>
@@ -1197,7 +1197,7 @@
       <div class="text-zinc-400">INFO:     Started reloader process [PID 48210] using WatchFiles</div>
       <div class="text-zinc-400">INFO:     Application startup complete. Live database schema mounted.</div>
       <div id="terminal-log-stream" class="flex flex-col gap-0.5 pt-0.5">
-        <div class="text-[#5A6478]">INFO:     127.0.0.1:52134 - "GET /customers?limit=5 HTTP/1.1" 200 OK (2ms)</div>
+        <div class="text-[#8A94A8]">INFO:     127.0.0.1:52134 - "GET /customers?limit=5 HTTP/1.1" 200 OK (2ms)</div>
       </div>
     </div>
   </div>
@@ -1237,29 +1237,29 @@
   <div id="cmd-modal" role="dialog" aria-modal="true" aria-label="Command palette" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex items-start justify-center pt-20">
     <div class="w-full max-w-lg bg-[#0E1528] border border-[#1E2A45] rounded-2xl shadow-2xl flex flex-col overflow-hidden">
       <div class="p-3 border-b border-[#1E2A45] flex items-center gap-2">
-        <svg class="w-4 h-4 text-[#5A6478]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <svg class="w-4 h-4 text-[#8A94A8]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
         </svg>
         <input type="text" id="cmd-input" aria-label="Command or file search" placeholder="Type a command or search files..." class="w-full bg-transparent text-sm text-zinc-200 focus:outline-none font-sans">
-        <kbd class="text-[10px] font-mono text-[#5A6478] px-1.5 py-0.5 bg-[#060A15] rounded">ESC</kbd>
+        <kbd class="text-[10px] font-mono text-[#8A94A8] px-1.5 py-0.5 bg-[#060A15] rounded">ESC</kbd>
       </div>
 
       <div class="max-h-72 overflow-y-auto p-1.5 flex flex-col gap-0.5 text-xs font-sans">
         <button data-cmd="open-main" class="cmd-item flex items-center justify-between px-2.5 py-2 rounded-xl text-zinc-200 hover:bg-[#2348D8] hover:text-white transition text-left">
           <span class="flex items-center gap-2 font-medium"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></svg> Open app/main.py</span>
-          <span class="text-[#5A6478] font-mono text-[10px]">File</span>
+          <span class="text-[#8A94A8] font-mono text-[10px]">File</span>
         </button>
         <button data-cmd="open-ts-client" class="cmd-item flex items-center justify-between px-2.5 py-2 rounded-xl text-zinc-200 hover:bg-[#2348D8] hover:text-white transition text-left">
           <span class="flex items-center gap-2 font-medium"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></svg> Open sdk/client.ts</span>
-          <span class="text-[#5A6478] font-mono text-[10px]">File</span>
+          <span class="text-[#8A94A8] font-mono text-[10px]">File</span>
         </button>
         <button data-cmd="switch-workflow" class="cmd-item flex items-center justify-between px-2.5 py-2 rounded-xl text-zinc-200 hover:bg-[#2348D8] hover:text-white transition text-left">
           <span class="flex items-center gap-2 font-medium"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg> Switch to Pipeline Graph</span>
-          <span class="text-[#5A6478] font-mono text-[10px]">View</span>
+          <span class="text-[#8A94A8] font-mono text-[10px]">View</span>
         </button>
         <button data-cmd="switch-observability" class="cmd-item flex items-center justify-between px-2.5 py-2 rounded-xl text-zinc-200 hover:bg-[#2348D8] hover:text-white transition text-left">
           <span class="flex items-center gap-2 font-medium"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> Switch to Observability</span>
-          <span class="text-[#5A6478] font-mono text-[10px]">View</span>
+          <span class="text-[#8A94A8] font-mono text-[10px]">View</span>
         </button>
       </div>
     </div>
@@ -1275,12 +1275,12 @@
           <span class="text-[#3DDC97]"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/></svg></span>
           <h3 class="text-sm font-semibold text-white">Dataset Ingestion & Schema Definition</h3>
         </div>
-        <button id="btn-close-data-modal" aria-label="Close dataset modal" class="text-[#5A6478] hover:text-white text-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+        <button id="btn-close-data-modal" aria-label="Close dataset modal" class="text-[#8A94A8] hover:text-white text-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
       </div>
       <p class="text-xs text-[#93A0B8]">Paste CSV or JSON records to instantly infer types, generate models, and provision client SDKs.</p>
       <textarea id="modal-raw-input" aria-label="Raw dataset input (CSV or JSON)" rows="8" class="w-full bg-[#060A15] border border-[#1E2A45] rounded-xl p-3 font-mono text-xs text-zinc-200 focus:outline-none"></textarea>
       <div class="flex items-center justify-between pt-1">
-        <span id="modal-record-count" class="text-xs font-mono text-[#5A6478]">5 records</span>
+        <span id="modal-record-count" class="text-xs font-mono text-[#8A94A8]">5 records</span>
         <button id="btn-apply-data" class="px-4 py-1.5 rounded-full bg-[#2348D8] hover:bg-[#1B38AC] text-white font-semibold text-xs transition shadow-md">Synthesize Architecture</button>
       </div>
     </div>

@@ -18,7 +18,7 @@ Hosted-service gates are listed separately and are NOT yet met.
 | Homebrew formula | 🟡 | `homebrew/datapi.rb` shipped; needs @VERSION@ substitution at release |
 | Docs complete | ✅ | this doc-set + generated api-reference.html |
 | Rollback verified | ✅ | stateless compiler; container redeploy; PyPI immutable versions |
-| Accessibility evaluated | ✅ | axe-core 4.10 (jsdom): Studio + generated api-reference both **0 violations** after fixes; browser pass noted as nice-to-have |
+| Accessibility evaluated | ✅ | axe-core: jsdom + real Chromium (Playwright) — Studio + generated api-reference both **0 violations** after fixes |
 | Data export/offboarding | ✅ | everything is local files; delete dir = offboarded (DATA_PRIVACY.md) |
 | Remaining limitations documented | ✅ | KNOWN_LIMITATIONS.md |
 
