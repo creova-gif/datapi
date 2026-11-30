@@ -75,7 +75,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
         plan = create_api_plan(
             schemas,
             intent=args.intent,
-            auth_enabled=args.auth if hasattr(args, "auth") else None,
+            auth_enabled=bool(args.auth) if hasattr(args, "auth") else None,
             mock_count=args.mock if hasattr(args, "mock") else 0,
             db_backend=args.db if hasattr(args, "db") else "memory",
         )
@@ -85,7 +85,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
         plan = create_api_plan(
             schema,
             intent=args.intent,
-            auth_enabled=args.auth if hasattr(args, "auth") else None,
+            auth_enabled=bool(args.auth) if hasattr(args, "auth") else None,
             mock_count=args.mock if hasattr(args, "mock") else 0,
             db_backend=args.db if hasattr(args, "db") else "memory",
         )
@@ -237,7 +237,7 @@ def cmd_deploy(args: argparse.Namespace) -> None:
     target = getattr(args, "target", "all") or "all"
     name = getattr(args, "name", None)
     data = getattr(args, "data", None)
-    auth = getattr(args, "auth", False)
+    auth = bool(getattr(args, "auth", None))
     dry_run = getattr(args, "dry_run", False)
     out_dir = Path(args.out) if getattr(args, "out", None) else Path("./deploy")
 
@@ -298,7 +298,14 @@ def build_parser() -> argparse.ArgumentParser:
     gen_parser.add_argument("--data", "-d", required=True, help="Path to input file (.csv, .json, .sqlite)")
     gen_parser.add_argument("--name", "-n", help="Override resource name")
     gen_parser.add_argument("--intent", "-i", help="Natural language intent (e.g. 'read-only', 'allow search and filtering')")
-    gen_parser.add_argument("--auth", action="store_true", help="Enable API Key authentication (X-API-Key header)")
+    gen_parser.add_argument(
+        "--auth",
+        nargs="?",
+        const="api-key",
+        choices=["api-key"],
+        default=None,
+        help="Enable API authentication: --auth or --auth api-key (X-API-Key header)",
+    )
     gen_parser.add_argument("--mock", type=int, default=0, help="Synthesize N mock records for the schema")
     gen_parser.add_argument(
         "--db",
@@ -391,8 +398,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     deploy_parser.add_argument(
         "--auth",
-        action="store_true",
-        help="Enable API Key authentication in deployment configs",
+        nargs="?",
+        const="api-key",
+        choices=["api-key"],
+        default=None,
+        help="Enable API Key authentication in deployment configs (--auth or --auth api-key)",
     )
     deploy_parser.set_defaults(func=cmd_deploy)
 

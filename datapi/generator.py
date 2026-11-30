@@ -1331,6 +1331,50 @@ def delete_{s_res}({s_pk}: str):
     return None
 '''
 
+    # Subresource routes for inferred foreign keys: GET /{parents}/{id}/{children}
+    for child in plan.all_schemas:
+        for fk in getattr(child, "foreign_keys", []) or []:
+            parent = next(
+                (p for p in plan.all_schemas if p.resource_name == fk.target_resource),
+                None,
+            )
+            if not parent:
+                continue
+            c_title = child.resource_name.capitalize()
+            p_title = parent.resource_name.capitalize()
+            p_pk = parent.primary_key or "id"
+            code += f'''
+
+@app.get(
+    "/{parent.plural_name}/{{{p_pk}}}/{child.plural_name}",
+    response_model={c_title}ListResponse,
+    summary="List {child.plural_name} belonging to a {parent.resource_name}",
+    tags=["{p_title}", "{c_title}"]{endpoint_security},
+)
+def list_{child.plural_name}_for_{parent.resource_name}(
+    {p_pk}: str,
+    limit: int = Query(20, ge=1, le=100, description="Items per page"),
+    offset: int = Query(0, ge=0, description="Page offset"),
+):
+    if {p_pk} not in db_{parent.plural_name}:
+        raise HTTPException(status_code=404, detail="{p_title} not found")
+    parent_row = db_{parent.plural_name}[{p_pk}]
+    parent_key = str(parent_row.get("{fk.target_field}"))
+    results = [
+        row for row in db_{child.plural_name}.values()
+        if str(row.get("{fk.field_name}")) == parent_key
+    ]
+    total = len(results)
+    has_more = offset + limit < total
+    return {{
+        "items": results[offset:offset + limit],
+        "total": total,
+        "next_cursor": None,
+        "has_more": has_more,
+        "pagination": {{"total": total, "limit": limit, "offset": offset, "has_more": has_more}},
+    }}
+'''
+
     code += "\n\n" + generate_duckdb_analytics_code(plan)
 
     return code
