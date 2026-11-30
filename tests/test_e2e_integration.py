@@ -6,9 +6,13 @@ turnkey DuckDB analytics execution, and automated drift detection & PR generatio
 """
 
 import ast
+import contextlib
+import io
 import tempfile
 import unittest
 from pathlib import Path
+
+from datapi.cli import main
 
 from datapi.analytics import (
     DuckDBAnalyticsEngine,
@@ -305,6 +309,59 @@ class TestE2EIntegration(unittest.TestCase):
             self.assertIn("Breaking Changes & Required Action", pr_markdown)
             self.assertIn("Backward-Compatible Additions", pr_markdown)
             self.assertIn("Verification & Test Plan", pr_markdown)
+
+
+class TestCLIDirectoryCommands(unittest.TestCase):
+    """Covers the `datapi inspect`/`generate` directory paths."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.repo_root = Path(__file__).resolve().parent.parent
+        cls.examples_dir = cls.repo_root / "examples"
+
+    def test_inspect_directory_lists_all_resources(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            main(["inspect", "--data", str(self.examples_dir)])
+        output = buf.getvalue()
+        self.assertIn("Inferred 5 Resources", output)
+        for resource in ("customer", "inventory", "order", "product"):
+            self.assertIn(f"Resource: {resource}", output)
+        self.assertIn("Primary Key: customer_id", output)
+        self.assertIn("Foreign Keys:", output)
+
+    def test_inspect_empty_directory_reports_error(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                main(["inspect", "--data", tmpdir])
+        self.assertIn("No valid data files found", buf.getvalue())
+
+    def test_generate_directory_emits_multi_resource_project(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                main(["generate", "--data", str(self.examples_dir), "--out", tmpdir])
+            output = buf.getvalue()
+            self.assertIn("Inferred 5 resources", output)
+            for plural in ("/customers", "/inventorys", "/orders", "/products"):
+                self.assertIn(plural, output)
+
+            main_py = (Path(tmpdir) / "app" / "main.py").read_text(encoding="utf-8")
+            ast.parse(main_py)
+            for plural in ("/customers", "/inventorys", "/orders", "/products"):
+                self.assertIn(f'"{plural}"', main_py)
+
+    def test_generate_empty_directory_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            data_dir = Path(tmpdir) / "empty"
+            data_dir.mkdir()
+            out_dir = Path(tmpdir) / "out"
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                main(["generate", "--data", str(data_dir), "--out", str(out_dir)])
+            self.assertIn("No valid data files found", buf.getvalue())
+            self.assertFalse(out_dir.exists())
 
 
 if __name__ == "__main__":
