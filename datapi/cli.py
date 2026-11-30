@@ -11,7 +11,7 @@ from typing import Optional
 import webbrowser
 from pathlib import Path
 
-from datapi.infer import SchemaDef, FieldDef, infer_from_file
+from datapi.infer import SchemaDef, FieldDef, infer_from_file, infer_from_directory
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project
 from datapi.diff import SchemaDiff, diff_files
@@ -25,7 +25,30 @@ from datapi.deployer import (
 
 
 def cmd_inspect(args: argparse.Namespace) -> None:
-    schema = infer_from_file(args.data, resource_name=args.name)
+    data_path = Path(args.data)
+    if data_path.is_dir():
+        schemas = infer_from_directory(data_path)
+        if not schemas:
+            print(f"❌ Error: No valid data files found in directory '{data_path}'.")
+            return
+        print(f"\n✨ Inferred {len(schemas)} Resources from directory: '{data_path}'")
+        for schema in schemas:
+            print(f"\n📦 Resource: {schema.resource_name} (Plural: {schema.plural_name})")
+            print(f"Primary Key: {schema.primary_key}\n")
+            print(f"{'Field':<20} {'Python Type':<14} {'OpenAPI Type':<14} {'Nullable':<10} {'Filter Candidate'}")
+            print("-" * 75)
+            for f in schema.fields:
+                pk_marker = " (PK)" if f.is_primary_key else ""
+                print(
+                    f"{f.name + pk_marker:<20} {f.python_type:<14} {f.openapi_type:<14} {str(f.nullable):<10} {str(f.is_filter_candidate)}"
+                )
+            if schema.foreign_keys:
+                fks = [f"{fk.field_name} -> {fk.target_resource}.{fk.target_field}" for fk in schema.foreign_keys]
+                print(f"Foreign Keys: {', '.join(fks)}")
+            print(f"Sample records ingested: {len(schema.sample_records)}")
+        return
+
+    schema = infer_from_file(data_path, resource_name=args.name)
     print(f"\n✨ Inferred Schema for: {schema.resource_name} (Plural: {schema.plural_name})")
     print(f"Primary Key: {schema.primary_key}\n")
     print(f"{'Field':<20} {'Python Type':<14} {'OpenAPI Type':<14} {'Nullable':<10} {'Filter Candidate'}")
@@ -43,24 +66,38 @@ def cmd_generate(args: argparse.Namespace) -> None:
     out_dir = Path(args.out) if args.out else Path(f"./generated_{data_path.stem}_api")
 
     print(f"\n🚀 Datapi: Generating API from '{data_path}'...")
-    schema = infer_from_file(data_path, resource_name=args.name)
-    print(f"   [1/3] Inferred {len(schema.fields)} fields for resource '{schema.resource_name}'.")
+    if data_path.is_dir():
+        schemas = infer_from_directory(data_path)
+        if not schemas:
+            print(f"❌ Error: No valid data files found in directory '{data_path}'.")
+            return
+        print(f"   [1/3] Inferred {len(schemas)} resources from directory '{data_path}'.")
+        plan = create_api_plan(
+            schemas,
+            intent=args.intent,
+            auth_enabled=args.auth if hasattr(args, "auth") else None,
+            mock_count=args.mock if hasattr(args, "mock") else 0,
+        )
+    else:
+        schema = infer_from_file(data_path, resource_name=args.name)
+        print(f"   [1/3] Inferred {len(schema.fields)} fields for resource '{schema.resource_name}'.")
+        plan = create_api_plan(
+            schema,
+            intent=args.intent,
+            auth_enabled=args.auth if hasattr(args, "auth") else None,
+            mock_count=args.mock if hasattr(args, "mock") else 0,
+        )
 
-    plan = create_api_plan(
-        schema,
-        intent=args.intent,
-        auth_enabled=args.auth if hasattr(args, "auth") else None,
-        mock_count=args.mock if hasattr(args, "mock") else 0,
-    )
     print("   [2/3] API Plan formulated:")
-    print(f"         - Endpoints: GET /{schema.plural_name}, GET /{schema.plural_name}/{{id}}", end="")
-    if plan.allow_create:
-        print(f", POST /{schema.plural_name}", end="")
-    if plan.allow_update:
-        print(f", PATCH /{schema.plural_name}/{{id}}", end="")
-    if plan.allow_delete:
-        print(f", DELETE /{schema.plural_name}/{{id}}", end="")
-    print()
+    for s in plan.all_schemas:
+        print(f"         - Resource '{s.resource_name}': GET /{s.plural_name}, GET /{s.plural_name}/{{id}}", end="")
+        if plan.allow_create:
+            print(f", POST /{s.plural_name}", end="")
+        if plan.allow_update:
+            print(f", PATCH /{s.plural_name}/{{id}}", end="")
+        if plan.allow_delete:
+            print(f", DELETE /{s.plural_name}/{{id}}", end="")
+        print()
     if plan.filter_fields:
         print(f"         - Filters: {', '.join(plan.filter_fields)}")
     if plan.auth_enabled:
