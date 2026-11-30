@@ -167,6 +167,11 @@ def cmd_heal(args: argparse.Namespace) -> None:
     print(f"\n🩹 Datapi SelfHeal: checking '{old_path}' -> '{new_path}'...")
     diff = diff_files(old_path, new_path, resource_name=args.name)
 
+    if args.report:
+        report_path = Path(args.report)
+        report_path.write_text(diff.to_json(), encoding="utf-8")
+        print(f"📝 Drift report saved to: '{report_path}'")
+
     if not diff.changes:
         print("✅ Healthy: no schema drift detected. Contracts are identical.\n")
         return
@@ -178,11 +183,6 @@ def cmd_heal(args: argparse.Namespace) -> None:
     for c in diff.changes:
         print(f"[{c.severity.value}]\t{c.change_type.value}\t{c.field_name}\t{c.description}")
     print("-" * 80)
-
-    if args.report:
-        report_path = Path(args.report)
-        report_path.write_text(diff.to_json(), encoding="utf-8")
-        print(f"📝 Drift report saved to: '{report_path}'")
 
     consumer_dir = getattr(args, "consumer_dir", None)
     if consumer_dir:

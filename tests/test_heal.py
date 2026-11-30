@@ -115,6 +115,17 @@ class TestHealBehavior(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("[DEPRECATED] name", src.read_text())
 
+    def test_report_written_even_when_healthy(self):
+        with tempfile.TemporaryDirectory() as d:
+            v1 = _write(Path(d) / "v1.csv", "id,name\n1,Widget\n")
+            v2 = _write(Path(d) / "v2.csv", "id,name\n1,Widget\n2,Gadget\n")
+            report = Path(d) / "drift.json"
+            code, _ = self._run(v1, v2, report=str(report))
+            self.assertEqual(code, 0)
+            data = json.loads(report.read_text())
+            self.assertEqual(data["changes"], [])
+            self.assertFalse(data["has_breaking_changes"])
+
     def test_missing_consumer_dir_errors(self):
         with tempfile.TemporaryDirectory() as d:
             v1 = _write(Path(d) / "v1.csv", "id,name\n1,Widget\n")
