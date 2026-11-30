@@ -227,7 +227,7 @@ Running `datapi deploy --target all --auth -o ./my_customer_api` additionally em
 ## 🛠️ CLI Reference
 
 ```text
-usage: datapi [-h] {inspect,generate,diff,patch,studio,deploy} ...
+usage: datapi [-h] {inspect,generate,diff,patch,studio,serve,deploy} ...
 ```
 
 | Command | Purpose | Key Flags |
@@ -238,6 +238,7 @@ usage: datapi [-h] {inspect,generate,diff,patch,studio,deploy} ...
 | `datapi patch` | Dry-run (or `--apply`) AST/token migrations across consumer `.py`/`.ts`/`.tsx` files | `--consumer-dir`, `-a/--old`, `-b/--new` (or `-f/--diff`), `--apply` |
 | `datapi deploy` | Emit multi-cloud IaC bundles (`cloudrun`, `fly`, `aws`, or `all`) | `-t/--target`, `-o/--out`, `-d/--data`, `--auth`, `--dry-run` |
 | `datapi studio` | Launch local interactive browser Studio (`127.0.0.1:3000` by default) | `-p/--port`, `--host`, `--no-open` |
+| `datapi serve` | Local hosted-platform scaffold: `POST /v1/generate`, job registry, artifacts on disk | `-p/--port`, `--host`, `--jobs-dir` |
 
 A composite GitHub Action for continuous schema-drift gating lives in [`.github/actions/datapi-action/action.yml`](.github/actions/datapi-action/action.yml); see [`docs/GITHUB_ACTION.md`](docs/GITHUB_ACTION.md).
 

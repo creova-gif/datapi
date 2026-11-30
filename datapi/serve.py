@@ -1,0 +1,169 @@
+"""
+Local-host control-plane scaffold for the Approach B hosted platform.
+
+`datapi serve` exposes the same infer -> plan -> generate pipeline over HTTP
+that the multi-tenant cloud platform will front (see
+docs/designs/2026-11-30-approach-b-hosted-platform.md). It is intentionally
+stdlib-only and binds to localhost by default: jobs are keyed by id, generation
+runs synchronously per request, and artifacts land under --jobs-dir.
+
+Security model (scaffold): accepts server-local file paths only — no upload
+endpoint yet — binds to 127.0.0.1, and applies no auth. The production path in
+the design doc replaces this with authenticated multipart upload + isolated
+per-tenant build workers.
+"""
+
+import json
+import threading
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from datapi.infer import infer_from_file, infer_from_directory
+from datapi.planner import create_api_plan
+from datapi.generator import generate_project
+
+
+class JobRegistry:
+    """In-process job store. The cloud design swaps this for a durable DB."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._jobs: Dict[str, Dict[str, Any]] = {}
+
+    def create(self, spec: Dict[str, Any]) -> Dict[str, Any]:
+        job = {
+            "job_id": uuid.uuid4().hex[:12],
+            "status": "queued",
+            "spec": spec,
+            "output_dir": None,
+            "files": [],
+            "error": None,
+        }
+        with self._lock:
+            self._jobs[job["job_id"]] = job
+        return job
+
+    def get(self, job_id: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            return self._jobs.get(job_id)
+
+    def list(self) -> list:
+        with self._lock:
+            return list(self._jobs.values())
+
+    def update(self, job_id: str, **fields) -> None:
+        with self._lock:
+            if job_id in self._jobs:
+                self._jobs[job_id].update(fields)
+
+
+def run_generation(job: Dict[str, Any], jobs_dir: Path, registry: JobRegistry) -> None:
+    """Executes the datapi pipeline for one job; same steps as `datapi generate`."""
+    job_id = job["job_id"]
+    spec = job["spec"]
+    registry.update(job_id, status="running")
+    try:
+        data_path = Path(spec["data"])
+        if data_path.is_dir():
+            schemas = infer_from_directory(data_path)
+        else:
+            schemas = infer_from_file(data_path, resource_name=spec.get("name"))
+        plan = create_api_plan(
+            schemas,
+            intent=spec.get("intent"),
+            auth_enabled=bool(spec.get("auth")),
+            mock_count=int(spec.get("mock") or 0),
+        )
+        out_dir = jobs_dir / job_id
+        files = generate_project(plan, out_dir)
+        registry.update(
+            job_id,
+            status="succeeded",
+            output_dir=str(out_dir),
+            files=sorted(files.keys()),
+        )
+    except Exception as exc:  # job boundary: record failure, keep server alive
+        registry.update(job_id, status="failed", error=str(exc))
+
+
+def make_handler(jobs_dir: Path, registry: JobRegistry):
+    class ServeHandler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def _send_json(self, status: int, payload: Dict[str, Any]) -> None:
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _read_json_body(self) -> Optional[Dict[str, Any]]:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > 1_000_000:
+                return None
+            try:
+                payload = json.loads(self.rfile.read(length))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                return None
+            return payload if isinstance(payload, dict) else None
+
+        def do_GET(self):
+            if self.path == "/healthz":
+                self._send_json(200, {"status": "healthy", "service": "datapi-serve"})
+            elif self.path == "/v1/jobs":
+                self._send_json(200, {"jobs": registry.list()})
+            elif self.path.startswith("/v1/jobs/"):
+                job = registry.get(self.path.rsplit("/", 1)[-1])
+                if job is None:
+                    self._send_json(404, {"detail": "job not found"})
+                else:
+                    self._send_json(200, job)
+            else:
+                self._send_json(404, {"detail": "not found"})
+
+        def do_POST(self):
+            if self.path != "/v1/generate":
+                self._send_json(404, {"detail": "not found"})
+                return
+            spec = self._read_json_body()
+            if spec is None:
+                self._send_json(400, {"detail": "request body must be a JSON object"})
+                return
+            data = spec.get("data")
+            if not isinstance(data, str) or not data:
+                self._send_json(422, {"detail": "'data' (server-local file/directory path) is required"})
+                return
+            if not Path(data).exists():
+                self._send_json(422, {"detail": f"data path does not exist: {data}"})
+                return
+
+            job = registry.create(spec)
+            thread = threading.Thread(
+                target=run_generation, args=(job, jobs_dir, registry), daemon=True
+            )
+            thread.start()
+            self._send_json(202, {"job_id": job["job_id"], "status": "queued"})
+
+    return ServeHandler
+
+
+def serve(host: str, port: int, jobs_dir: Path) -> None:
+    jobs_dir.mkdir(parents=True, exist_ok=True)
+    registry = JobRegistry()
+    httpd = ThreadingHTTPServer((host, port), make_handler(jobs_dir, registry))
+    print("\n🌐 datapi serve — local hosted-platform scaffold")
+    print(f"   URL:      http://{host}:{port}")
+    print(f"   Jobs dir: {jobs_dir}")
+    print("   POST /v1/generate  {'data': '/abs/path/data.csv', 'auth': true}")
+    print("   GET  /v1/jobs/{id}  |  /v1/jobs  |  /healthz")
+    print("   Press Ctrl+C to stop.\n")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
