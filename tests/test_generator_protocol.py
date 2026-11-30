@@ -70,6 +70,18 @@ class TestGeneratorProtocol(unittest.TestCase):
         self.assertIn("test_hostile_path_inputs_do_not_crash", code)
         self.assertIn("test_auth_contract_rejects_missing_and_wrong_keys", code)
         self.assertIn("openapi.json", code)
+    def test_api_reference_docs_emitted_and_branded(self):
+        plan = create_api_plan(self.schema, auth_enabled=True)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            files = generate_project(plan, Path(tmpdir))
+            self.assertIn("docs/api-reference.html", files)
+            html = Path(files["docs/api-reference.html"]).read_text(encoding="utf-8")
+
+        self.assertIn("#0A0F1E", html)  # inkwell token
+        self.assertIn("/widgets", html)
+        self.assertIn("GET", html)
+        self.assertIn("X-API-Key", html)
+        self.assertNotIn("<script", html.lower())
 
     def test_rfc7807_problem_details_handlers(self):
         plan = create_api_plan(self.schema, intent="Support error reporting", auth_enabled=False)
