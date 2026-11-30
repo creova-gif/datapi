@@ -27,10 +27,11 @@ We acknowledge vulnerability reports within **48 hours** and target remediation 
 - Schema inspection (`datapi inspect`), code generation (`datapi generate`), drift detection (`datapi diff`), and consumer AST patching (`datapi patch`) execute 100% locally with **zero outbound network requests** or telemetry.
 
 ### 2. Generated FastAPI Authentication & Strict CORS Defaults
-- **Fail-Closed API Key Authentication (`--auth`):**
-  - Generated FastAPI services validate incoming `X-API-Key` headers against the runtime `API_KEY` environment variable using constant-time `hmac.compare_digest`.
-  - If `API_KEY` is unset or empty in the runtime environment, protected endpoints fail closed with `HTTP 503 Service Unavailable` rather than failing open or falling back to a default key.
-  - Missing or invalid client keys return `HTTP 401 Unauthorized` formatted as RFC 7807 `application/problem+json` responses. Both CRUD resource routes and `/analytics/*` aggregation endpoints enforce `Depends(verify_api_key)` when `--auth` is enabled.
+- **Fail-Closed Scoped API Key Authorization (`--auth`):**
+  - Generated FastAPI services validate incoming `X-API-Key` headers using constant-time `hmac.compare_digest`, then enforce per-endpoint **scope policies**: `read` scope guards GET routes (list, item, analytics, subresources) and `write` scope guards POST/PATCH/DELETE.
+  - Keys are configured via the `API_KEYS` environment variable as a JSON map of key → comma-separated scopes (`{"k1": "read,write", "k2": "read"}`). The legacy `API_KEY` variable remains supported and is merged in as a full-access key, so migrations never strand existing consumers.
+  - If neither `API_KEYS` nor `API_KEY` is set, or `API_KEYS` is malformed JSON, protected endpoints fail closed with `HTTP 503 Service Unavailable` — never failing open or falling back to a default key.
+  - Missing or invalid keys return `HTTP 401`; valid keys lacking the required scope return `HTTP 403`. All failures are formatted as RFC 7807 `application/problem+json` and enforced via `Depends(require_scope(...))` on both CRUD resource routes and `/analytics/*` aggregation endpoints.
 - **Safe CORS Configuration:**
   - Generated services read comma-separated origins from `CORS_ALLOW_ORIGINS`.
   - When `CORS_ALLOW_ORIGINS` is unset, `CORSMiddleware` defaults to uncredentialed `allow_origins=["*"]` with `allow_credentials=False`. `allow_credentials=True` is enabled **only** when explicit non-wildcard origins are configured—never combining `*` with credentialed requests.
