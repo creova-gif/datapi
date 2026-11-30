@@ -12,7 +12,24 @@ license = {text = "MIT"}
 authors = [
     {name = "Justin Mafie"}
 ]
+keywords = ["api", "openapi", "fastapi", "codegen", "schema", "terraform"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Code Generators",
+]
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/creova-gif/datapi"
+Issues = "https://github.com/creova-gif/datapi/issues"
 
 [project.optional-dependencies]
 analytics = ["duckdb>=1.0.0"]
