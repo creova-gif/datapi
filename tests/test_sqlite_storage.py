@@ -120,7 +120,7 @@ class TestSQLiteStorage(unittest.TestCase):
             conn.close()
             self.assertEqual(titles, ["Widget Alpha", "Widget Beta", "Widget Gamma", "Persisted"])
 
-            # Re-instantiating the app seeds idempotently (INSERT OR IGNORE)
+            # Re-instantiating the app seeds idempotently (once-only marker)
             app2, _ = self._generate_and_load_app(plan, db_path)
             res = TestClient(app2).get("/widgets")
             self.assertEqual(res.json()["total"], 4)
@@ -133,7 +133,7 @@ class TestSQLiteStorage(unittest.TestCase):
             FieldDef(name="name", python_type="str", openapi_type="string"),
         ]
         self.assertEqual(_sqlite_column_kind(fields[0]), "int")
-        self.assertEqual(_sqlite_column_kind(fields[1]), "str")  # 'price' -> Decimal-safe TEXT
+        self.assertEqual(_sqlite_column_kind(fields[1]), "decimal")  # 'price' -> Decimal-safe TEXT
         self.assertEqual(_sqlite_column_kind(fields[2]), "bool")
         self.assertEqual(_sqlite_column_kind(fields[3]), "str")
 
@@ -163,6 +163,103 @@ class TestSQLiteStorage(unittest.TestCase):
             row = TestClient(app).get("/things/1").json()
             self.assertEqual(row["in_stock"], False)
             self.assertEqual(row["id"], 1)
+
+    def test_deleted_seed_record_does_not_resurrect(self):
+        # Seeding must run once; deleted seed records must not come back
+        # on app restart.
+        plan = create_api_plan(self.schema, auth_enabled=False, db_backend="sqlite")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = str(Path(tmpdir) / "data.db")
+            app, _ = self._generate_and_load_app(plan, db_path)
+            client = TestClient(app)
+            self.assertEqual(client.delete("/widgets/1").status_code, 204)
+
+            app2, _ = self._generate_and_load_app(plan, db_path)
+            client2 = TestClient(app2)
+            self.assertEqual(client2.get("/widgets/1").status_code, 404)
+            self.assertEqual(client2.get("/widgets").json()["total"], 2)
+
+    def test_json_marker_literal_string_round_trip(self):
+        # A literal string that begins with the internal JSON marker must
+        # survive storage untouched instead of being parsed as a container.
+        schema = infer_schema_from_records(
+            [{"id": 1, "name": "x"}],
+            resource_name="thing",
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = str(Path(tmpdir) / "data.db")
+            plan = create_api_plan(schema, auth_enabled=False, db_backend="sqlite")
+            app, code = self._generate_and_load_app(plan, db_path)
+            mod = {}
+            exec(compile(code, "app_main_test", "exec"), mod)
+            store = mod["db"]
+            store["10"] = {"id": 10, "name": "JSON:hello"}
+            store["11"] = {"id": 11, "name": "\\path\\to"}
+            store["12"] = {"id": 12, "name": "JSON:[1, 2]"}
+            self.assertEqual(store["10"]["name"], "JSON:hello")
+            self.assertEqual(store["11"]["name"], "\\path\\to")
+            self.assertEqual(store["12"]["name"], "JSON:[1, 2]")
+            # Real containers still decode through the marker.
+            store["13"] = {"id": 13, "name": {"nested": True}}
+            self.assertEqual(store["13"]["name"], {"nested": True})
+
+    def test_invalid_pk_lookup_returns_404_not_500(self):
+        # An int-PK lookup with a non-integer key must map to KeyError -> 404,
+        # not an unhandled ValueError.
+        plan = create_api_plan(self.schema, auth_enabled=False, db_backend="sqlite")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = str(Path(tmpdir) / "data.db")
+            app, _ = self._generate_and_load_app(plan, db_path)
+            client = TestClient(app)
+            self.assertEqual(client.get("/widgets/not-an-id").status_code, 404)
+            self.assertEqual(client.delete("/widgets/not-an-id").status_code, 404)
+
+    def test_blank_cells_coerce_to_none(self):
+        # Empty CSV cells in numeric/bool columns must store NULL, not crash
+        # int('') / float('') conversion.
+        schema = infer_schema_from_records(
+            [{"id": 1, "price": 9.5, "qty": 3, "in_stock": True, "name": "a"}],
+            resource_name="thing",
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = str(Path(tmpdir) / "data.db")
+            plan = create_api_plan(schema, auth_enabled=False, db_backend="sqlite")
+            app, code = self._generate_and_load_app(plan, db_path)
+            mod = {}
+            exec(compile(code, "app_main_test", "exec"), mod)
+            store = mod["db"]
+            store["9"] = {"id": 9, "price": "", "qty": "", "in_stock": "", "name": "b"}
+            row = store["9"]
+            self.assertIsNone(row["price"])
+            self.assertIsNone(row["qty"])
+            self.assertIsNone(row["in_stock"])
+
+    def test_create_allocates_unique_int_ids(self):
+        plan = create_api_plan(self.schema, auth_enabled=False, db_backend="sqlite")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = str(Path(tmpdir) / "data.db")
+            app, _ = self._generate_and_load_app(plan, db_path)
+            client = TestClient(app)
+            for title in ("D", "E"):
+                res = client.post("/widgets", json={"title": title, "price": 1.0, "in_stock": True})
+                self.assertEqual(res.status_code, 201)
+            ids = {r["id"] for r in client.get("/widgets").json()["items"]}
+            self.assertEqual(ids, {1, 2, 3, 4, 5})
+
+    def test_values_and_items_decode_rows(self):
+        plan = create_api_plan(self.schema, auth_enabled=False, db_backend="sqlite")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = str(Path(tmpdir) / "data.db")
+            app, code = self._generate_and_load_app(plan, db_path)
+            mod = {}
+            exec(compile(code, "app_main_test", "exec"), mod)
+            store = mod["db"]
+            vals = list(store.values())
+            self.assertEqual(len(vals), 3)
+            self.assertTrue(all(isinstance(v, dict) for v in vals))
+            items = dict(store.items())
+            self.assertEqual(items["1"]["title"], "Widget Alpha")
+            self.assertIs(items["2"]["in_stock"], False)
 
     def test_invalid_backend_rejected(self):
         with self.assertRaises(ValueError):
