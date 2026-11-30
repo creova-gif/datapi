@@ -1,0 +1,58 @@
+# Feature Inventory
+
+Verified against the codebase and test suite on `main` (111 tests passing,
+commit `b8f1bbc`). Status legend: ✅ shipped and tested · 🟡 scaffold/partial · ⬜ planned.
+
+## CLI surface (`datapi <command>`)
+
+| Command | Status | Notes |
+|---|---|---|
+| `inspect` | ✅ | Infers schema from a file or `--schema-dir` directory; prints JSON/ANSI. |
+| `generate` | ✅ | Full project: OpenAPI 3.1, FastAPI app, pytest suite, Dockerfile, Terraform, README. Flags: `--data`, `--schema-dir`, `--out`, `--mock`, `--auth [api-key]`, `--db {memory,sqlite}`, `--intent`, `--name`. |
+| `diff` | ✅ | Detects schema drift between two datasets/specs; flags breaking changes. |
+| `patch` | ✅ | AST-patches consumer `.ts`/`.py` code when schemas drift (`-a`/`-b` schema pair). |
+| `studio` | ✅ | Single-file local browser Studio: schema preview, request simulator, ZIP export. |
+| `serve` | 🟡 | Local HTTP control-plane scaffold for the hosted-platform path (Approach B). Loopback-only, JSON-only POST, mock cap. No auth — scaffold. |
+| `deploy` | ✅ | Deployment bundles: Cloud Run (`main.tf`), AWS App Runner (`aws_apprunner.tf`, Secrets Manager), Fly.io (`fly.toml`). |
+| `--version` | ✅ | Prints `datapi/__init__.py` version. |
+
+## Generated application surface
+
+| Capability | Status | Notes |
+|---|---|---|
+| OpenAPI 3.1 spec (`openapi.json`) | ✅ | Written to project root. |
+| CRUD routes | ✅ | list/get/create(PUT+PATCH)/delete per resource; FK subresource reads `GET /{parents}/{id}/{children}`. |
+| Pagination | ✅ | Offset + cursor (`next_cursor`, `has_more`). |
+| Filtering / sorting | ✅ | Column filters, `sort`/`order`. |
+| Auth | ✅ | `--auth api-key` (bare `--auth` backward compatible); `API_KEY` env, fail-closed, 401 tests generated. |
+| Storage backends | ✅ | `memory` (dict, byte-identical output) · `sqlite` (durable, `DATABASE_PATH`, atomic int-PK allocation, seed-once marker, Decimal/bool coercion). |
+| Idempotency | ✅ | `Idempotency-Key` header on POST, TTL cache. |
+| Error contract | ✅ | Uniform RFC-style error handler (`HTTPException` + `RequestValidationError` handlers). |
+| API docs UIs | ✅ | Scalar reference at `/scalar`, Swagger + ReDoc. |
+| Health check | ✅ | `GET /healthz`. |
+| Tests | ✅ | Generated `pytest` suite (CRUD, auth, health, sqlite persistence). |
+| TypeScript SDK | ✅ | `sdk/client.ts`, zero-dep fetch client, backoff retries. |
+| Python SDK | ✅ | `sdk/client.py`, zero-dep, backoff retries. |
+| Dockerfile | ✅ | python:3.12-slim, non-root `appuser`, writable `/data` for sqlite. |
+| Terraform | ✅ | GCP Cloud Run; multi-target bundles via `deploy`. |
+| Analytics | ✅ | `datapi[analytics]`: DuckDB OLAP + Parquet ingest, stdlib SQLite window-function fallback. |
+
+## Engine internals
+
+| Capability | Status | Notes |
+|---|---|---|
+| Inference | ✅ | CSV/JSON files, directories (`infer_from_directory`), FK inference between tables. |
+| Planner | ✅ | `create_api_plan`: intent parsing, auth/backend selection, plan summary. |
+| Deterministic codegen | ✅ | ADR-0001; no LLM in the generation path; memory-mode output byte-stable. |
+| Patcher | ✅ | `ast.parse()` validation before writing patched source (security invariant). |
+
+## Not built (planned)
+
+| Capability | Status | Notes |
+|---|---|---|
+| Live DB introspection (`--db-uri` Postgres/MySQL wire protocol) | ⬜ | Phase 3 in `docs/MASTER_ARCHITECTURE_AND_MOAT.md`. |
+| Hosted drift-webhook GitHub App | ⬜ | Phase 3; `serve` scaffold is the first step. |
+| In-browser runtime (Pyodide WASM) | ⬜ | Phase 3. |
+| RBAC / scoped keys beyond global API key | ⬜ | Single global `API_KEY` today. |
+| Contract testing vs OpenAPI | ⬜ | Generated pytest covers CRUD; no spec-conformance contract suite yet. |
+| Hosted multi-tenant platform | 🟡 | Design doc + `serve` scaffold only. |

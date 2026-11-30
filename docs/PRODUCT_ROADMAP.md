@@ -1,0 +1,45 @@
+# Product Roadmap
+
+Aligned to `docs/MASTER_ARCHITECTURE_AND_MOAT.md` phases and the scope-expansion
+decision recorded in `docs/designs/apigen-schema-to-api-wedge.md`.
+
+## Milestones
+
+### M0 — Open-source core (✅ shipped)
+- Schema inference (CSV/JSON/dir + FK), deterministic codegen (ADR-0001).
+- OpenAPI 3.1 + FastAPI + pytest + Dockerfile + Terraform + TS/Py SDKs.
+- `--db sqlite` durable backend, `--auth api-key`, idempotency keys,
+  pagination/filtering/sorting, Scalar/ReDoc/Swagger docs UIs.
+- Drift lifecycle: `diff` + `patch` (human-gated SelfHeal).
+- Studio local UI, multi-cloud `deploy` bundles, `datapi-cli` on PyPI,
+  Homebrew formula, `serve` control-plane scaffold.
+
+### M1 — Commercial readiness (this cycle)
+- [ ] Generated API documentation site (`datapi docs`) + contract tests vs OpenAPI.
+- [ ] Scoped authorization beyond global key (read-only key role).
+- [ ] Malicious-input + incompatible-schema validation suite.
+- [ ] Threat model, privacy, pricing, commercialization, launch docs.
+- [ ] Release evidence + verified demo (import → secure → test → doc → deploy).
+
+### M2 — Depth
+- [ ] Live DB introspection (`--db-uri` PostgreSQL/MySQL).
+- [ ] Studio: generated-code review pane + version diff view.
+- [ ] `datapi heal` orchestration command (diff→patch loop, still human-gated).
+- [ ] Generated data-quality/validation rules from inferred constraints.
+
+### M3 — Hosted platform (Approach B)
+- [ ] Multi-tenant control plane (extends `serve` scaffold): auth, job queue, per-tenant build workers.
+- [ ] Hosted drift-webhook GitHub App for consumer patch PRs.
+- [ ] Metering/entitlements + managed data-plane runtime.
+- [ ] EdgeGate authorization + SmallCloud deployment integrations (evaluation in COMMERCIALIZATION.md).
+
+### Backlog
+- Pyodide WASM in-browser FastAPI runtime in Studio.
+- Postgres-native backend alongside sqlite (`--db postgres`).
+- OpenAPI-import mode (reverse: spec → stubs).
+- Plugin system for custom generators.
+
+## Strategy rules
+- Zero-dependency core stays locked (ADR-0001); extras stay optional.
+- OSS core is the wedge; hosted services monetize convenience, never lock-in.
+- Every shipped capability gets a test + a docs line; claims match FEATURE_INVENTORY.
