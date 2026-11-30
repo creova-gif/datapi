@@ -736,6 +736,7 @@ api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=False)
 
 
 def _load_api_key_scopes() -> Dict[str, set]:
+    scopes_map: Dict[str, set] = {}
     raw = os.getenv("API_KEYS")
     if raw:
         try:
@@ -745,17 +746,19 @@ def _load_api_key_scopes() -> Dict[str, set]:
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="API_KEYS is set but is not valid JSON",
             )
-        return {
+        scopes_map = {
             str(k): {s.strip() for s in str(v).split(",") if s.strip()}
             for k, v in mapping.items()
         }
     single = os.getenv("API_KEY")
     if single:
-        return {single: {"read", "write"}}
-    raise HTTPException(
-        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail="API key auth is enabled but neither API_KEYS nor API_KEY is set",
-    )
+        scopes_map.setdefault(single, {"read", "write"})
+    if not scopes_map:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="API key auth is enabled but neither API_KEYS nor API_KEY is set",
+        )
+    return scopes_map
 
 
 def require_scope(scope: str):
