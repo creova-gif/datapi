@@ -77,6 +77,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
             intent=args.intent,
             auth_enabled=args.auth if hasattr(args, "auth") else None,
             mock_count=args.mock if hasattr(args, "mock") else 0,
+            db_backend=args.db if hasattr(args, "db") else "memory",
         )
     else:
         schema = infer_from_file(data_path, resource_name=args.name)
@@ -86,6 +87,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
             intent=args.intent,
             auth_enabled=args.auth if hasattr(args, "auth") else None,
             mock_count=args.mock if hasattr(args, "mock") else 0,
+            db_backend=args.db if hasattr(args, "db") else "memory",
         )
 
     print("   [2/3] API Plan formulated:")
@@ -104,6 +106,8 @@ def cmd_generate(args: argparse.Namespace) -> None:
         print("         - Security: API Key (X-API-Key) enabled")
     if plan.mock_count > 0:
         print(f"         - Mock Synthesis: {plan.mock_count} records")
+    if plan.db_backend == "sqlite":
+        print("         - Storage: SQLite (durable, DATABASE_PATH)")
 
     print(f"   [3/3] Emitting artifacts to '{out_dir}'...")
     generated = generate_project(plan, out_dir)
@@ -296,6 +300,12 @@ def build_parser() -> argparse.ArgumentParser:
     gen_parser.add_argument("--intent", "-i", help="Natural language intent (e.g. 'read-only', 'allow search and filtering')")
     gen_parser.add_argument("--auth", action="store_true", help="Enable API Key authentication (X-API-Key header)")
     gen_parser.add_argument("--mock", type=int, default=0, help="Synthesize N mock records for the schema")
+    gen_parser.add_argument(
+        "--db",
+        choices=["memory", "sqlite"],
+        default="memory",
+        help="Storage backend for the generated app: in-memory dict (default) or durable SQLite file",
+    )
     gen_parser.add_argument("--out", "-o", help="Output directory path")
     gen_parser.set_defaults(func=cmd_generate)
 

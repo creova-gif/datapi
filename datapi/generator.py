@@ -67,6 +67,173 @@ def _py_type_annotation_optional(field: FieldDef) -> str:
     return f"Optional[{base}] = None"
 
 
+def _sqlite_column_kind(field: FieldDef) -> str:
+    """Maps an inferred field to a generated SQLite column kind."""
+    if field.is_primary_key and field.python_type == "int":
+        return "int"
+    if _is_decimal_field(field):
+        return "str"
+    return {"int": "int", "float": "float", "bool": "bool"}.get(field.python_type, "str")
+
+
+def _sqlite_columns_literal(schema: SchemaDef) -> str:
+    """Emits a dict literal of generated column names to storage kinds."""
+    cols = {f.name: _sqlite_column_kind(f) for f in schema.fields}
+    pk = schema.primary_key or "id"
+    if pk not in cols:
+        pk_field = next((f for f in schema.fields if f.is_primary_key), None)
+        cols[pk] = "int" if (pk_field and pk_field.python_type == "int") else "str"
+    return repr(cols)
+
+
+_SQLITE_STORAGE_CODE = '''
+# --- SQLite Storage Backend ---
+_SAFE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_SQLITE_TYPES = {"int": "INTEGER", "float": "REAL", "bool": "INTEGER", "str": "TEXT"}
+_JSON_PREFIX = "JSON:"
+
+
+def _sql_ident(name):
+    if not _SAFE_IDENT_RE.fullmatch(str(name)):
+        raise ValueError(f"Unsafe SQL identifier: {name!r}")
+    return str(name)
+
+
+class SQLiteStore(MutableMapping):
+    """Dict-compatible durable store backed by SQLite (stdlib only).
+
+    Table and column identifiers are validated against the generated schema
+    allowlist; all data values are bound parameters, never interpolated.
+    """
+
+    def __init__(self, table, db_path, columns, pk):
+        self._table = _sql_ident(table)
+        self._pk = _sql_ident(pk)
+        self._columns = {_sql_ident(k): v for k, v in dict(columns).items()}
+        if self._pk not in self._columns:
+            raise ValueError(f"Primary key '{self._pk}' is missing from column map")
+        self._path = db_path
+        col_defs = []
+        for name, kind in self._columns.items():
+            if name == self._pk:
+                sql_type = "INTEGER PRIMARY KEY" if kind == "int" else "TEXT PRIMARY KEY"
+            else:
+                sql_type = _SQLITE_TYPES[kind]
+            col_defs.append(f'"{name}" {sql_type}')
+        with self._connect() as conn:
+            conn.execute(
+                f'CREATE TABLE IF NOT EXISTS "{self._table}" ({", ".join(col_defs)})'
+            )
+
+    @contextlib.contextmanager
+    def _connect(self):
+        conn = sqlite3.connect(self._path)
+        conn.row_factory = sqlite3.Row
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
+    def seed(self, records):
+        with self._connect() as conn:
+            for row in records:
+                row = dict(row)
+                pk_val = row.get(self._pk)
+                if pk_val is None:
+                    pk_val = str(uuid.uuid4())
+                row[self._pk] = pk_val
+                self._write_row(conn, str(pk_val), row, ignore=True)
+
+    def _encode(self, col, value):
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            return 1 if value else 0
+        if isinstance(value, (dict, list)):
+            return _JSON_PREFIX + json.dumps(value, default=str)
+        if isinstance(value, Decimal):
+            return str(value)
+        if isinstance(value, (datetime, date)):
+            return value.isoformat()
+        kind = self._columns[col]
+        if kind == "bool":
+            if isinstance(value, str):
+                return 1 if value.strip().lower() in ("true", "1", "yes") else 0
+            return 1 if value else 0
+        if kind == "int":
+            return int(value)
+        if kind == "float":
+            return float(value)
+        return value if isinstance(value, (int, float)) else str(value)
+
+    def _decode(self, col, raw):
+        if raw is None:
+            return None
+        if isinstance(raw, str) and raw.startswith(_JSON_PREFIX):
+            return json.loads(raw[len(_JSON_PREFIX):])
+        kind = self._columns[col]
+        if kind == "bool":
+            if isinstance(raw, str):
+                return raw.strip().lower() in ("true", "1", "yes")
+            return bool(raw)
+        if kind == "int":
+            return int(raw)
+        if kind == "float":
+            return float(raw)
+        return raw
+
+    def _write_row(self, conn, key, row, ignore=False):
+        verb = "INSERT OR IGNORE" if ignore else "INSERT OR REPLACE"
+        encoded = {c: self._encode(c, row.get(c)) for c in self._columns}
+        encoded[self._pk] = self._encode(self._pk, key)
+        cols = list(encoded)
+        col_list = ", ".join(f'"{c}"' for c in cols)
+        placeholders = ", ".join("?" for _ in cols)
+        conn.execute(
+            f'{verb} INTO "{self._table}" ({col_list}) VALUES ({placeholders})',
+            [encoded[c] for c in cols],
+        )
+
+    def _decode_row(self, db_row):
+        return {c: self._decode(c, db_row[c]) for c in self._columns}
+
+    def __getitem__(self, key):
+        with self._connect() as conn:
+            cur = conn.execute(
+                f'SELECT * FROM "{self._table}" WHERE "{self._pk}" = ?',
+                (self._encode(self._pk, key),),
+            )
+            row = cur.fetchone()
+        if row is None:
+            raise KeyError(key)
+        return self._decode_row(row)
+
+    def __setitem__(self, key, value):
+        with self._connect() as conn:
+            self._write_row(conn, key, dict(value))
+
+    def __delitem__(self, key):
+        with self._connect() as conn:
+            cur = conn.execute(
+                f'DELETE FROM "{self._table}" WHERE "{self._pk}" = ?',
+                (self._encode(self._pk, key),),
+            )
+            if cur.rowcount == 0:
+                raise KeyError(key)
+
+    def __iter__(self):
+        with self._connect() as conn:
+            cur = conn.execute(f'SELECT "{self._pk}" FROM "{self._table}"')
+            return iter([str(r[0]) for r in cur.fetchall()])
+
+    def __len__(self):
+        with self._connect() as conn:
+            cur = conn.execute(f'SELECT COUNT(*) FROM "{self._table}"')
+            return int(cur.fetchone()[0])
+'''
+
+
 def _generate_synthetic_record(schema: SchemaDef, idx: int) -> Dict[str, Any]:
     row: Dict[str, Any] = {}
     for f in schema.fields:
@@ -448,6 +615,29 @@ def generate_fastapi_code(plan: APIPlan) -> str:
 
     seed_json = pprint.pformat(json.loads(json.dumps(records, default=str)), indent=4, sort_dicts=False)
 
+    # Storage backend block
+    sqlite_imports = ""
+    if plan.db_backend == "sqlite":
+        sqlite_imports = "import contextlib\nimport re\nimport sqlite3\nfrom collections.abc import MutableMapping\n"
+        storage_block = "# --- Durable SQLite Data Store ---" + _SQLITE_STORAGE_CODE + f'''
+DATABASE_PATH = os.getenv("DATABASE_PATH", "data.db")
+
+INITIAL_RECORDS: List[Dict[str, Any]] = {seed_json}
+
+db = SQLiteStore("{schema.plural_name}", DATABASE_PATH, {_sqlite_columns_literal(schema)}, "{pk}")
+db.seed(INITIAL_RECORDS)
+db_{schema.plural_name} = db'''
+    else:
+        storage_block = f'''# --- In-Memory Database / Data Store ---
+INITIAL_RECORDS: List[Dict[str, Any]] = {seed_json}
+
+db: Dict[str, Dict[str, Any]] = {{}}
+for row in INITIAL_RECORDS:
+    item_id = str(row.get("{pk}") or uuid.uuid4())
+    row["{pk}"] = item_id
+    db[item_id] = row
+db_{schema.plural_name} = db'''
+
     # Auth block
     auth_imports = ""
     endpoint_security = ""
@@ -491,7 +681,7 @@ import os
 import time
 from typing import Any, Dict, List, Optional
 import uuid
-
+{sqlite_imports}
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.encoders import jsonable_encoder
@@ -611,15 +801,7 @@ class {res_title}ListResponse(BaseModel):
     pagination: Optional[PaginationMetadata] = None
 
 
-# --- In-Memory Database / Data Store ---
-INITIAL_RECORDS: List[Dict[str, Any]] = {seed_json}
-
-db: Dict[str, Dict[str, Any]] = {{}}
-for row in INITIAL_RECORDS:
-    item_id = str(row.get("{pk}") or uuid.uuid4())
-    row["{pk}"] = item_id
-    db[item_id] = row
-db_{schema.plural_name} = db
+{storage_block}
 
 # --- Idempotency Cache ---
 IDEMPOTENCY_CACHE: Dict[str, Dict[str, Any]] = {{}}
@@ -843,6 +1025,18 @@ def delete_{schema.resource_name}({pk}: str):
         s_records = list(s.sample_records)
         s_seed_json = pprint.pformat(json.loads(json.dumps(s_records, default=str)), indent=4, sort_dicts=False)
 
+        if plan.db_backend == "sqlite":
+            s_store_header = f"# --- Durable SQLite Store for {s_plural} ---"
+            s_store_block = f'''db_{s_plural} = SQLiteStore("{s_plural}", DATABASE_PATH, {_sqlite_columns_literal(s)}, "{s_pk}")
+db_{s_plural}.seed(INITIAL_RECORDS_{s_plural.upper()})'''
+        else:
+            s_store_header = f"# --- In-Memory Database for {s_plural} ---"
+            s_store_block = f'''db_{s_plural}: Dict[str, Dict[str, Any]] = {{}}
+for row in INITIAL_RECORDS_{s_plural.upper()}:
+    item_id = str(row.get("{s_pk}") or uuid.uuid4())
+    row["{s_pk}"] = item_id
+    db_{s_plural}[item_id] = row'''
+
         s_pk_field = next((f for f in s.fields if f.name == s_pk), None)
         if s_pk_field and s_pk_field.python_type == "int":
             s_id_gen = f"""    int_keys = [int(k) for k in db_{s_plural}.keys() if str(k).isdigit()]
@@ -875,14 +1069,10 @@ class {s_title}ListResponse(BaseModel):
     pagination: Optional[PaginationMetadata] = None
 
 
-# --- In-Memory Database for {s_plural} ---
+{s_store_header}
 INITIAL_RECORDS_{s_plural.upper()}: List[Dict[str, Any]] = {s_seed_json}
 
-db_{s_plural}: Dict[str, Dict[str, Any]] = {{}}
-for row in INITIAL_RECORDS_{s_plural.upper()}:
-    item_id = str(row.get("{s_pk}") or uuid.uuid4())
-    row["{s_pk}"] = item_id
-    db_{s_plural}[item_id] = row
+{s_store_block}
 
 
 # --- Resource Endpoints for {s_plural} ---
@@ -1086,6 +1276,16 @@ def test_invalid_api_key_rejected():
         auth_header = "{}"
         auth_tests = ""
 
+    sqlite_tests = ""
+    if getattr(plan, "db_backend", "memory") == "sqlite":
+        sqlite_tests = '''
+
+def test_sqlite_backend_persists_records():
+    from app.main import DATABASE_PATH, db, SQLiteStore
+    assert isinstance(db, SQLiteStore)
+    assert os.path.exists(DATABASE_PATH)
+'''
+
     return f'''"""
 Automated Pytest & Contract Test Suite.
 Generated by Datapi Engine.
@@ -1139,7 +1339,7 @@ def test_not_found():
     assert "type" in problem
     assert "title" in problem
     assert "instance" in problem
-{auth_tests}'''
+{auth_tests}{sqlite_tests}'''
 
 
 def generate_dockerfile() -> str:
@@ -1314,6 +1514,9 @@ def generate_readme(plan: APIPlan) -> str:
     if plan.auth_enabled:
         auth_doc = "\n- **Authentication**: `X-API-Key` required on all resource endpoints. Set the `API_KEY` environment variable on the server; requests are rejected (503) until it is set."
         auth_curl = ' -H "X-API-Key: $API_KEY"'
+    storage_doc = ""
+    if getattr(plan, "db_backend", "memory") == "sqlite":
+        storage_doc = "\n- **Storage**: Durable SQLite persistence (stdlib `sqlite3`); set `DATABASE_PATH` to override the default `./data.db` location. Note: Cloud Run's filesystem is ephemeral — use this backend for local and persistent-volume deployments."
 
     return f"""# {plan.title}
 
@@ -1323,7 +1526,7 @@ def generate_readme(plan: APIPlan) -> str:
 - **Resource**: `{schema.resource_name}` (plural: `{schema.plural_name}`)
 - **Specification**: OpenAPI 3.1 (`openapi.json` & `openapi.yaml`)
 - **Framework**: FastAPI (Python 3.12+), Pydantic v2
-- **Deployment Target**: Google Cloud Run (Containerized, auto-scaling 0 -> 10){auth_doc}
+- **Deployment Target**: Google Cloud Run (Containerized, auto-scaling 0 -> 10){auth_doc}{storage_doc}
 
 ## Quickstart (Local)
 
