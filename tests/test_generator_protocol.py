@@ -58,6 +58,19 @@ class TestGeneratorProtocol(unittest.TestCase):
         self.assertIn("Idempotency-Key", code)
         self.assertIn("cursor", code)
 
+    def test_contract_suite_is_emitted_and_valid(self):
+        plan = create_api_plan(self.schema, auth_enabled=True)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            files = generate_project(plan, Path(tmpdir))
+            self.assertIn("tests/test_contract.py", files)
+            code = Path(files["tests/test_contract.py"]).read_text(encoding="utf-8")
+
+        ast.parse(code)
+        self.assertIn("application/problem+json", code)
+        self.assertIn("test_hostile_path_inputs_do_not_crash", code)
+        self.assertIn("test_auth_contract_rejects_missing_and_wrong_keys", code)
+        self.assertIn("openapi.json", code)
+
     def test_rfc7807_problem_details_handlers(self):
         plan = create_api_plan(self.schema, intent="Support error reporting", auth_enabled=False)
         app, code = self._generate_and_load_app(plan)
