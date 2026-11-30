@@ -89,6 +89,35 @@ class TestServeScaffold(unittest.TestCase):
         self.assertEqual(res.status, 400)
         conn.close()
 
+    def test_generate_requires_json_content_type(self):
+        # Without the application/json requirement a browser could submit
+        # cross-origin form posts to this unauthenticated endpoint.
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        body = json.dumps({"data": self._write_csv("ct.csv")}).encode()
+        conn.request("POST", "/v1/generate", body=body,
+                     headers={"Content-Type": "application/x-www-form-urlencoded"})
+        res = conn.getresponse()
+        self.assertEqual(res.status, 415)
+        conn.close()
+
+    def test_generate_rejects_foreign_origin(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        body = json.dumps({"data": self._write_csv("origin.csv")}).encode()
+        conn.request("POST", "/v1/generate", body=body,
+                     headers={"Content-Type": "application/json",
+                              "Origin": "https://evil.example.com"})
+        res = conn.getresponse()
+        self.assertEqual(res.status, 403)
+        conn.close()
+
+    def test_generate_mock_cap(self):
+        status, body = self._request(
+            "POST", "/v1/generate",
+            {"data": self._write_csv("mock.csv"), "mock": 1000000},
+        )
+        self.assertEqual(status, 422)
+        self.assertIn("mock", body["detail"])
+
     def test_job_404(self):
         status, _ = self._request("GET", "/v1/jobs/doesnotexist")
         self.assertEqual(status, 404)

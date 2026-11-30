@@ -20,9 +20,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from urllib.parse import urlparse
+
 from datapi.infer import infer_from_file, infer_from_directory
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project
+
+_MOCK_MAX = 1000
+_LOOPBACK_HOSTNAMES = {"localhost", "127.0.0.1", "::1"}
 
 
 class JobRegistry:
@@ -76,7 +81,7 @@ def run_generation(job: Dict[str, Any], jobs_dir: Path, registry: JobRegistry) -
             auth_enabled=bool(spec.get("auth")),
             mock_count=int(spec.get("mock") or 0),
         )
-        out_dir = jobs_dir / job_id
+        out_dir = (jobs_dir / job_id).resolve()
         files = generate_project(plan, out_dir)
         registry.update(
             job_id,
@@ -129,6 +134,19 @@ def make_handler(jobs_dir: Path, registry: JobRegistry):
             if self.path != "/v1/generate":
                 self._send_json(404, {"detail": "not found"})
                 return
+            # The scaffold has no auth, so job submission must not be reachable
+            # from a browser: requiring a JSON Content-Type makes every request
+            # a CORS preflight, and a non-loopback Origin is rejected outright.
+            origin = self.headers.get("Origin")
+            if origin:
+                origin_host = urlparse(origin).hostname
+                if origin_host not in _LOOPBACK_HOSTNAMES:
+                    self._send_json(403, {"detail": "cross-origin submissions are not allowed"})
+                    return
+            content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if content_type != "application/json":
+                self._send_json(415, {"detail": "Content-Type must be application/json"})
+                return
             spec = self._read_json_body()
             if spec is None:
                 self._send_json(400, {"detail": "request body must be a JSON object"})
@@ -139,6 +157,13 @@ def make_handler(jobs_dir: Path, registry: JobRegistry):
                 return
             if not Path(data).exists():
                 self._send_json(422, {"detail": f"data path does not exist: {data}"})
+                return
+            try:
+                mock = int(spec.get("mock") or 0)
+            except (TypeError, ValueError):
+                mock = -1
+            if mock < 0 or mock > _MOCK_MAX:
+                self._send_json(422, {"detail": f"'mock' must be an integer between 0 and {_MOCK_MAX}"})
                 return
 
             job = registry.create(spec)
@@ -155,6 +180,12 @@ def serve(host: str, port: int, jobs_dir: Path) -> None:
     jobs_dir.mkdir(parents=True, exist_ok=True)
     registry = JobRegistry()
     httpd = ThreadingHTTPServer((host, port), make_handler(jobs_dir, registry))
+    if host not in _LOOPBACK_HOSTNAMES:
+        print(
+            f"WARNING: binding to {host!r} exposes unauthenticated job "
+            "submission on the network. The scaffold has no auth — "
+            "keep it on 127.0.0.1 unless you know what you are doing."
+        )
     print("\n🌐 datapi serve — local hosted-platform scaffold")
     print(f"   URL:      http://{host}:{port}")
     print(f"   Jobs dir: {jobs_dir}")
