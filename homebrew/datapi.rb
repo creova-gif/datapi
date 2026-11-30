@@ -6,7 +6,7 @@
 # On each release (see docs/RELEASING.md):
 #   1. Replace @VERSION@ with the released version (e.g. 0.2.0).
 #   2. Replace @SDIST_SHA256@ with the sha256 of the PyPI sdist:
-#        curl -sL https://pypi.org/pypi/datapi/json | python3 -c \
+#        curl -sL https://pypi.org/pypi/datapi-cli/json | python3 -c \
 #          "import json,sys; print([u for u in json.load(sys.stdin)['urls'] if u['packagetype']=='sdist'][0]['digests']['sha256'])"
 #   3. Copy this file to homebrew-tap/Formula/datapi.rb and commit.
 #
@@ -17,7 +17,7 @@ class Datapi < Formula
 
   desc "Schema-to-API engine generating OpenAPI 3.1, FastAPI, and multi-cloud Terraform"
   homepage "https://github.com/creova-gif/datapi"
-  url "https://files.pythonhosted.org/packages/source/d/datapi/datapi-@VERSION@.tar.gz"
+  url "https://files.pythonhosted.org/packages/source/d/datapi-cli/datapi_cli-@VERSION@.tar.gz"
   sha256 "@SDIST_SHA256@"
   license "MIT"
 

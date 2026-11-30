@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/datapi
+      url: https://pypi.org/p/datapi-cli
     permissions:
       id-token: write  # PyPI Trusted Publishing (OIDC), no API token required
     steps:
@@ -43,4 +43,4 @@ jobs:
         name: dist
         path: dist/
     - name: Publish to PyPI
-      uses: pypa/gh-action-pypi-publish@ed0c53931b1dc9f32cbe165a9c93d5085a456e70 # release/v1
+      uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1

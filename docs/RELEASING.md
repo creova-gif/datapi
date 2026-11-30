@@ -1,6 +1,6 @@
 # Releasing Datapi
 
-Datapi ships to two channels: **PyPI** (`pip install datapi`) and **Homebrew**
+Datapi ships to two channels: **PyPI** (`pip install datapi-cli`) and **Homebrew**
 (`brew install creova-gif/tap/datapi`). This runbook covers both.
 
 ## 1. Pre-release checklist
@@ -27,8 +27,8 @@ The workflow builds the sdist + wheel, runs `twine check`, and publishes via
 `gh-action-pypi-publish`. Verify afterward:
 
 ```bash
-pip index versions datapi        # or check https://pypi.org/p/datapi
-pip install -U datapi
+pip index versions datapi-cli        # or check https://pypi.org/p/datapi-cli
+pip install -U datapi-cli
 datapi --version
 ```
 
@@ -48,7 +48,7 @@ formula is `Formula/datapi.rb` in `creova-gif/homebrew-tap`.
 
 ```bash
 VERSION=0.2.0
-SHA=$(curl -sL https://pypi.org/pypi/datapi/$VERSION/json | python3 -c \
+SHA=$(curl -sL https://pypi.org/pypi/datapi-cli/$VERSION/json | python3 -c \
   "import json,sys; print([u for u in json.load(sys.stdin)['urls'] if u['packagetype']=='sdist'][0]['digests']['sha256'])")
 sed -e "s/@VERSION@/$VERSION/" -e "s/@SDIST_SHA256@/$SHA/" \
   homebrew/datapi.rb > /tmp/datapi.rb
