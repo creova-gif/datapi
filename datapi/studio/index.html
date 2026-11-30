@@ -215,13 +215,13 @@
     <div class="flex items-center justify-center">
       <div class="flex items-center p-1 rounded-full bg-[#0A0F1E] border border-[#1E2A45] shadow-inner gap-1">
         <button id="nav-mode-workbench" onclick="switchView('workbench')" class="px-3 py-1 rounded-full text-xs font-semibold transition flex items-center gap-1.5 pill-active-mint">
-          <span>⚡ Workbench</span>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Workbench</span>
         </button>
         <button id="nav-mode-workflow" onclick="switchView('workflow')" class="px-3 py-1 rounded-full text-xs font-medium text-[#93A0B8] hover:text-white transition flex items-center gap-1.5">
-          <span>🕸️ Pipeline Graph</span>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg><span>Pipeline Graph</span>
         </button>
         <button id="nav-mode-observability" onclick="switchView('observability')" class="px-3 py-1 rounded-full text-xs font-medium text-[#93A0B8] hover:text-white transition flex items-center gap-1.5">
-          <span>📊 Observability</span>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Observability</span>
         </button>
       </div>
     </div>
@@ -331,13 +331,13 @@
               </div>
             </div>
             <ul id="file-tree" class="flex flex-col gap-0.5 text-xs font-mono">
-              <li><button data-file="app/main.py" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-blue-400 font-semibold flex items-center gap-2"><span>🐍</span> <span>app/main.py</span></button></li>
-              <li><button data-file="sdk/client.ts" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#93A0B8] flex items-center gap-2"><span>🔷</span> <span>sdk/client.ts</span></button></li>
-              <li><button data-file="sdk/client.py" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#93A0B8] flex items-center gap-2"><span>🐍</span> <span>sdk/client.py</span></button></li>
-              <li><button data-file="terraform/main.tf" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#93A0B8] flex items-center gap-2"><span>🟣</span> <span>terraform/main.tf</span></button></li>
-              <li><button data-file="openapi.json" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#93A0B8] flex items-center gap-2"><span>📜</span> <span>openapi.json</span></button></li>
-              <li><button data-file="Dockerfile" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#93A0B8] flex items-center gap-2"><span>🐳</span> <span>Dockerfile</span></button></li>
-              <li><button data-file="README.md" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#93A0B8] flex items-center gap-2"><span>📘</span> <span>README.md</span></button></li>
+              <li><button data-file="app/main.py" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-blue-400 font-semibold flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></svg> <span>app/main.py</span></button></li>
+              <li><button data-file="sdk/client.ts" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#93A0B8] flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></svg> <span>sdk/client.ts</span></button></li>
+              <li><button data-file="sdk/client.py" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#93A0B8] flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></svg> <span>sdk/client.py</span></button></li>
+              <li><button data-file="terraform/main.tf" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#93A0B8] flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg> <span>terraform/main.tf</span></button></li>
+              <li><button data-file="openapi.json" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#93A0B8] flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M8 3H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-4c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg> <span>openapi.json</span></button></li>
+              <li><button data-file="Dockerfile" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#93A0B8] flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg> <span>Dockerfile</span></button></li>
+              <li><button data-file="README.md" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#93A0B8] flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg> <span>README.md</span></button></li>
             </ul>
 
             <!-- Visible Sidebar Dropzone -->
@@ -382,7 +382,7 @@
           <div class="text-xs font-semibold text-white">Simulation Presets</div>
           <div class="flex flex-col gap-1 text-xs">
             <button id="scenario-btn-records" onclick="selectScenario('records')" class="p-2 rounded-lg bg-[#0E1528] border border-[#1E2A45] text-left hover:border-[#3DDC97] transition flex flex-col gap-0.5">
-              <span class="font-semibold text-[#3DDC97]">★ Ingested Dataset Records</span>
+              <span class="font-semibold text-[#3DDC97] flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg> Ingested Dataset Records</span>
               <span class="text-[10px] text-[#93A0B8]">GET /records</span>
             </button>
             <button onclick="selectScenario('cursor')" class="p-2 rounded-lg bg-[#0E1528] border border-[#1E2A45] text-left hover:border-[#3DDC97] transition flex flex-col gap-0.5">
@@ -402,9 +402,9 @@
         <div id="panel-data" class="sidebar-panel p-3 hidden flex flex-col gap-3">
           <div class="text-xs font-semibold text-white">Ingest Sample Dataset</div>
           <div class="flex flex-col gap-1.5">
-            <button id="btn-preset-customers" class="p-2 rounded-lg bg-[#0E1528] border border-[#1E2A45] hover:border-[#2F6BFF] text-left text-xs text-white font-medium">👥 Customers (E-commerce / CRM)</button>
-            <button id="btn-preset-inventory" class="p-2 rounded-lg bg-[#0E1528] border border-[#1E2A45] hover:border-[#2F6BFF] text-left text-xs text-white font-medium">📦 Inventory (SKUs & Stock)</button>
-            <button id="btn-preset-transactions" class="p-2 rounded-lg bg-[#0E1528] border border-[#1E2A45] hover:border-[#2F6BFF] text-left text-xs text-white font-medium">💳 Financial Transactions</button>
+            <button id="btn-preset-customers" class="p-2 rounded-lg bg-[#0E1528] border border-[#1E2A45] hover:border-[#2F6BFF] text-left text-xs text-white font-medium flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Customers (E-commerce / CRM)</span></button>
+            <button id="btn-preset-inventory" class="p-2 rounded-lg bg-[#0E1528] border border-[#1E2A45] hover:border-[#2F6BFF] text-left text-xs text-white font-medium flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg><span>Inventory (SKUs & Stock)</span></button>
+            <button id="btn-preset-transactions" class="p-2 rounded-lg bg-[#0E1528] border border-[#1E2A45] hover:border-[#2F6BFF] text-left text-xs text-white font-medium flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg><span>Financial Transactions</span></button>
           </div>
           <button id="btn-open-custom-data" class="w-full mt-2 py-1.5 rounded-lg bg-[#2F6BFF] text-white text-xs font-semibold hover:bg-[#2353cf] transition">Paste Custom CSV / JSON</button>
         </div>
@@ -465,11 +465,11 @@
           <div class="flex flex-col gap-1.5">
             <span class="text-[10px] font-mono uppercase text-[#5A6478] font-semibold tracking-wider">Engineering Plan</span>
             <div class="flex flex-col gap-1 text-xs">
-              <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60"><span class="text-[#3DDC97] font-bold">✓</span><span class="text-zinc-200">Ingest data format & infer strict types</span></div>
-              <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60"><span class="text-[#3DDC97] font-bold">✓</span><span class="text-zinc-200">Detect primary key & foreign keys</span></div>
-              <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60"><span class="text-[#3DDC97] font-bold">✓</span><span class="text-zinc-200">Compile FastAPI routes & Decimal schemas</span></div>
-              <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60"><span class="text-[#3DDC97] font-bold">✓</span><span class="text-zinc-200">Synthesize TypeScript & Python SDKs</span></div>
-              <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60"><span class="text-[#3DDC97] font-bold">✓</span><span class="text-zinc-200">Mount client-side WASM mock simulator</span></div>
+              <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60"><span class="text-[#3DDC97] font-bold flex items-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><polyline points="20 6 9 17 4 12"/></svg></span><span class="text-zinc-200">Ingest data format & infer strict types</span></div>
+              <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60"><span class="text-[#3DDC97] font-bold flex items-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><polyline points="20 6 9 17 4 12"/></svg></span><span class="text-zinc-200">Detect primary key & foreign keys</span></div>
+              <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60"><span class="text-[#3DDC97] font-bold flex items-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><polyline points="20 6 9 17 4 12"/></svg></span><span class="text-zinc-200">Compile FastAPI routes & Decimal schemas</span></div>
+              <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60"><span class="text-[#3DDC97] font-bold flex items-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><polyline points="20 6 9 17 4 12"/></svg></span><span class="text-zinc-200">Synthesize TypeScript & Python SDKs</span></div>
+              <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60"><span class="text-[#3DDC97] font-bold flex items-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><polyline points="20 6 9 17 4 12"/></svg></span><span class="text-zinc-200">Mount client-side WASM mock simulator</span></div>
             </div>
           </div>
           <div class="flex-1 flex flex-col gap-1.5 min-h-[160px]">
@@ -513,7 +513,7 @@
               <span class="text-[#93A0B8]">RESPONSE BODY</span>
               <div class="flex items-center gap-2">
                 <span id="sim-status-badge" class="text-[#3DDC97] font-bold">200 OK (2ms)</span>
-                <button id="btn-copy-curl" class="text-[#93A0B8] hover:text-white" title="Copy as cURL">📋 cURL</button>
+                <button id="btn-copy-curl" class="text-[#93A0B8] hover:text-white" title="Copy as cURL"><span class="flex items-center gap-1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg> cURL</span></button>
               </div>
             </div>
             <pre id="sim-response-output" class="flex-1 p-2.5 rounded-2xl bg-[#060A15] border border-[#1E2A45] font-mono text-[11px] text-zinc-300 overflow-auto leading-relaxed max-h-[300px]"></pre>
@@ -612,7 +612,7 @@
           </div>
           <div class="flex items-center justify-between text-[10px] text-[#5A6478] font-mono">
             <span>Input: None</span>
-            <span class="text-blue-400 font-semibold">Output ➔</span>
+            <span class="text-blue-400 font-semibold">Output <span class="inline-flex"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></span>
           </div>
         </div>
 
@@ -632,7 +632,7 @@
           </div>
           <div class="flex items-center justify-between text-[10px] text-[#5A6478] font-mono">
             <span>Input: Records</span>
-            <span class="text-[#3DDC97] font-semibold">Output ➔</span>
+            <span class="text-[#3DDC97] font-semibold">Output <span class="inline-flex"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></span>
           </div>
         </div>
 
@@ -652,7 +652,7 @@
           </div>
           <div class="flex items-center justify-between text-[10px] text-[#5A6478] font-mono">
             <span>Input: Schemas</span>
-            <span class="text-indigo-400 font-semibold">Output ➔</span>
+            <span class="text-indigo-400 font-semibold">Output <span class="inline-flex"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></span>
           </div>
         </div>
 
@@ -672,7 +672,7 @@
           </div>
           <div class="flex items-center justify-between text-[10px] text-[#5A6478] font-mono">
             <span>Input: Records</span>
-            <span class="text-yellow-400 font-semibold">Output ➔</span>
+            <span class="text-yellow-400 font-semibold">Output <span class="inline-flex"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></span>
           </div>
         </div>
 
@@ -692,7 +692,7 @@
           </div>
           <div class="flex items-center justify-between text-[10px] text-[#5A6478] font-mono">
             <span>Input: OpenAPI</span>
-            <span class="text-blue-400 font-semibold">Output ➔</span>
+            <span class="text-blue-400 font-semibold">Output <span class="inline-flex"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></span>
           </div>
         </div>
 
@@ -767,13 +767,13 @@
         <!-- Floating Tool Dock -->
         <div class="flex items-center p-1.5 rounded-full glass-card gap-2 shadow-2xl">
           <button onclick="switchView('workbench')" class="px-3 py-1.5 rounded-full text-xs font-semibold text-white bg-[#0E1528] hover:bg-[#111A30] transition flex items-center gap-1.5">
-            <span>💻 View Code</span>
+            <span class="flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> View Code</span>
           </button>
           <button onclick="selectScenario('analytics')" class="px-3 py-1.5 rounded-full text-xs font-semibold text-[#060A15] bg-[#3DDC97] hover:bg-[#34c285] transition flex items-center gap-1.5 shadow-[0_0_15px_rgba(61,220,151,0.3)]">
-            <span>▶ Test DuckDB</span>
+            <span class="flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><polygon points="6 3 20 12 6 21 6 3"/></svg> Test DuckDB</span>
           </button>
           <button onclick="exportZipBundle()" class="px-3.5 py-1.5 rounded-full text-xs font-semibold text-white bg-[#2F6BFF] hover:bg-[#2353cf] transition flex items-center gap-1.5 shadow-[0_0_15px_rgba(47,107,255,0.3)]">
-            <span>📦 Download Microservice</span>
+            <span class="flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> Download Microservice</span>
           </button>
         </div>
       </div>
@@ -937,7 +937,7 @@
         <div class="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4 border border-[#2F6BFF]/40 relative overflow-hidden shadow-[0_0_30px_rgba(47,107,255,0.15)]">
           <div class="flex items-center justify-between">
             <span class="text-xs font-mono text-blue-400 font-semibold flex items-center gap-1.5">
-              <span>✦</span> AI SCHEMA INSIGHTS
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275Z"/></svg> AI SCHEMA INSIGHTS
             </span>
             <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300">LIVE</span>
           </div>
@@ -1107,7 +1107,7 @@
             <span class="font-display font-bold text-sm text-white">Synthesized Route Endpoints</span>
             <span class="text-xs font-mono text-[#5A6478]">· FastAPI v0.110+</span>
           </div>
-          <button onclick="switchView('workbench')" class="text-xs text-blue-400 hover:text-white font-mono transition">View app/main.py ➔</button>
+          <button onclick="switchView('workbench')" class="text-xs text-blue-400 hover:text-white font-mono transition">View app/main.py <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
         </div>
 
         <div class="overflow-x-auto">
@@ -1215,7 +1215,7 @@
         <span>main*</span>
       </div>
       <div class="flex items-center gap-1 hover:bg-black/20 px-1 py-0.5 rounded cursor-pointer">
-        <span class="text-[#3DDC97]">✓ 0 errors, 0 warnings</span>
+        <span class="text-[#3DDC97] flex items-center gap-1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><polyline points="20 6 9 17 4 12"/></svg> 0 errors, 0 warnings</span>
       </div>
       <div class="hidden sm:flex items-center gap-1.5 text-white/90">
         <span class="w-1.5 h-1.5 rounded-full bg-[#3DDC97]"></span>
@@ -1247,19 +1247,19 @@
 
       <div class="max-h-72 overflow-y-auto p-1.5 flex flex-col gap-0.5 text-xs font-sans">
         <button data-cmd="open-main" class="cmd-item flex items-center justify-between px-2.5 py-2 rounded-xl text-zinc-200 hover:bg-[#2F6BFF] hover:text-white transition text-left">
-          <span class="flex items-center gap-2 font-medium"><span>🐍</span> Open app/main.py</span>
+          <span class="flex items-center gap-2 font-medium"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></svg> Open app/main.py</span>
           <span class="text-[#5A6478] font-mono text-[10px]">File</span>
         </button>
         <button data-cmd="open-ts-client" class="cmd-item flex items-center justify-between px-2.5 py-2 rounded-xl text-zinc-200 hover:bg-[#2F6BFF] hover:text-white transition text-left">
-          <span class="flex items-center gap-2 font-medium"><span>🔷</span> Open sdk/client.ts</span>
+          <span class="flex items-center gap-2 font-medium"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></svg> Open sdk/client.ts</span>
           <span class="text-[#5A6478] font-mono text-[10px]">File</span>
         </button>
         <button data-cmd="switch-workflow" class="cmd-item flex items-center justify-between px-2.5 py-2 rounded-xl text-zinc-200 hover:bg-[#2F6BFF] hover:text-white transition text-left">
-          <span class="flex items-center gap-2 font-medium"><span>🕸️</span> Switch to Pipeline Graph</span>
+          <span class="flex items-center gap-2 font-medium"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg> Switch to Pipeline Graph</span>
           <span class="text-[#5A6478] font-mono text-[10px]">View</span>
         </button>
         <button data-cmd="switch-observability" class="cmd-item flex items-center justify-between px-2.5 py-2 rounded-xl text-zinc-200 hover:bg-[#2F6BFF] hover:text-white transition text-left">
-          <span class="flex items-center gap-2 font-medium"><span>📊</span> Switch to Observability</span>
+          <span class="flex items-center gap-2 font-medium"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> Switch to Observability</span>
           <span class="text-[#5A6478] font-mono text-[10px]">View</span>
         </button>
       </div>
@@ -1273,10 +1273,10 @@
     <div class="w-full max-w-2xl bg-[#0E1528] border border-[#1E2A45] rounded-2xl shadow-2xl flex flex-col p-4 gap-3">
       <div class="flex items-center justify-between border-b border-[#1E2A45] pb-2">
         <div class="flex items-center gap-2">
-          <span class="text-[#3DDC97]">📊</span>
+          <span class="text-[#3DDC97]"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/></svg></span>
           <h3 class="text-sm font-semibold text-white">Dataset Ingestion & Schema Definition</h3>
         </div>
-        <button id="btn-close-data-modal" class="text-[#5A6478] hover:text-white text-sm">✕</button>
+        <button id="btn-close-data-modal" class="text-[#5A6478] hover:text-white text-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
       </div>
       <p class="text-xs text-[#93A0B8]">Paste CSV or JSON records to instantly infer types, generate models, and provision client SDKs.</p>
       <textarea id="modal-raw-input" rows="8" class="w-full bg-[#060A15] border border-[#1E2A45] rounded-xl p-3 font-mono text-xs text-zinc-200 focus:outline-none"></textarea>
@@ -1484,7 +1484,7 @@ tx_905,acc_15,4.20,USD,Vercel,completed,2024-03-15T12:20:00Z`
       const borderCol = type === 'success' ? 'border-[#3DDC97]/40 text-[#3DDC97]' : 'border-red-500/40 text-red-400';
       toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-2xl border text-xs font-mono flex items-center gap-2.5 bg-[#0E1528]/95 backdrop-blur-md ${borderCol} transition-all duration-300 transform translate-y-2 opacity-0 shadow-[0_8px_32px_rgba(0,0,0,0.5)]`;
       toast.innerHTML = `
-        <span class="text-sm font-bold">${type === 'success' ? '⚡' : '⚠️'}</span>
+        <span class="text-sm font-bold inline-flex">${type === 'success' ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>' : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>'}</span>
         <span class="text-white font-medium">${message}</span>
       `;
       container.appendChild(toast);
@@ -1719,7 +1719,7 @@ tx_905,acc_15,4.20,USD,Vercel,completed,2024-03-15T12:20:00Z`
       let existingBtn = fileTree.querySelector(`[data-file="${filename}"]`);
       if (!existingBtn) {
         const li = document.createElement('li');
-        const icon = filename.endsWith('.json') ? '⚡' : '📊';
+        const icon = filename.endsWith('.json') ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M8 3H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-4c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>' : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/></svg>';
         li.innerHTML = `
           <button data-file="${filename}" class="file-item w-full text-left px-2 py-1 rounded hover:bg-[#111A30] text-[#3DDC97] font-semibold flex items-center gap-2 transition">
             <span>${icon}</span>
@@ -1844,7 +1844,7 @@ tx_905,acc_15,4.20,USD,Vercel,completed,2024-03-15T12:20:00Z`
           if (agentTraceLog) {
             const trace = document.createElement('div');
             trace.className = 'flex items-center gap-2 p-1.5 rounded-xl bg-[#0E1528]/80 border border-[#1E2A45]/60';
-            trace.innerHTML = `<span class="text-[#3DDC97] font-bold">✓</span><span class="text-zinc-200">Ingested <b>${filename}</b>: Inferred ${fields.length} attributes (${totalLatency}ms WASM)</span>`;
+            trace.innerHTML = `<span class="text-[#3DDC97] font-bold flex items-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><polyline points="20 6 9 17 4 12"/></svg></span><span class="text-zinc-200">Ingested <b>${filename}</b>: Inferred ${fields.length} attributes (${totalLatency}ms WASM)</span>`;
             agentTraceLog.appendChild(trace);
           }
         } catch (err) {
@@ -2879,10 +2879,10 @@ Interactive OpenAPI Docs: \`http://127.0.0.1:8000/docs\`
       if (!tab) {
         tab = document.createElement('button');
         tab.dataset.tabFile = file;
-        const icon = file.endsWith('.py') ? '🐍' : file.endsWith('.ts') ? '🔷' : file.endsWith('.tf') ? '🟣' : file.endsWith('.json') ? '⚡' : file.endsWith('.csv') ? '📊' : file.endsWith('.md') ? '📘' : '📄';
+        const icon = file.endsWith('.py') ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></svg>' : file.endsWith('.ts') ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></svg>' : file.endsWith('.tf') ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>' : file.endsWith('.json') ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M8 3H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-4c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>' : file.endsWith('.csv') ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/></svg>' : file.endsWith('.md') ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>' : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>';
         const name = file.split('/').pop();
         tab.className = 'editor-tab h-full px-3 flex items-center gap-2 text-zinc-400 hover:text-zinc-200 border-r border-ide-border bg-ide-hoverTab transition';
-        tab.innerHTML = `<span class="text-xs font-mono">${icon}</span><span>${name}</span><span class="tab-close text-zinc-500 hover:text-zinc-300 ml-1 text-xs">×</span>`;
+        tab.innerHTML = `<span class="inline-flex items-center">${icon}</span><span>${name}</span><span class="tab-close text-zinc-500 hover:text-zinc-300 ml-1 text-xs">×</span>`;
         
         tab.addEventListener('click', (e) => {
           if (e.target.classList.contains('tab-close')) {
@@ -3035,8 +3035,8 @@ Interactive OpenAPI Docs: \`http://127.0.0.1:8000/docs\`
       const method = simMethod.value;
       const curl = `curl -X ${method} "http://localhost:8000${endpoint}" -H "X-API-Key: $API_KEY"${method === 'POST' ? ` -H "Content-Type: application/json" -d '${simPayloadInput.value.replace(/\n/g, "")}'` : ''}`;
       navigator.clipboard.writeText(curl);
-      btnCopyCurl.textContent = '✓ Copied!';
-      setTimeout(() => { btnCopyCurl.textContent = '📋 cURL'; }, 1500);
+      btnCopyCurl.innerHTML = '<span class="flex items-center gap-1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><polyline points="20 6 9 17 4 12"/></svg> Copied</span>';
+      setTimeout(() => { btnCopyCurl.innerHTML = '<span class="flex items-center gap-1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg> cURL</span>'; }, 1500);
     });
 
     // Command Palette Modal
