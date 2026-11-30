@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360">
     <g transform="translate(30,39) scale(0.55)">
-    <rect x="136" y="112" width="52" height="288" rx="26" fill="#2F6BFF"/>
-    <path d="M170,138 C330,138 396,190 396,256 C396,322 330,374 170,374" fill="none" stroke="#2F6BFF" stroke-width="52" stroke-linecap="round"/>
-    <circle cx="340" cy="196" r="27" fill="#3DDC97" stroke="#0A0F1E" stroke-width="10"/>
-    <circle cx="340" cy="316" r="27" fill="#3DDC97" stroke="#0A0F1E" stroke-width="10"/>
+    <rect x="96" y="176" width="72" height="168" rx="36" fill="#2348D8"/>
+    <rect x="220" y="96" width="72" height="320" rx="36" fill="#2348D8"/>
+    <rect x="344" y="216" width="72" height="128" rx="36" fill="#3DDC97"/>
     </g>
-    <text x="352" y="234" font-family="Space Grotesk, Inter, sans-serif" font-weight="700" font-size="148" letter-spacing="-2" fill="#FFFFFF">datapi</text>
+    <text x="352" y="234" font-family="Instrument Sans, Inter, sans-serif" font-weight="700" font-size="148" letter-spacing="-2" fill="#FFFFFF">datapi</text>
 </svg>
