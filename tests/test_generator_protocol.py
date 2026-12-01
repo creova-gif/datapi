@@ -84,6 +84,17 @@ class TestGeneratorProtocol(unittest.TestCase):
         self.assertIn("X-API-Key", html)
         self.assertNotIn("<script", html.lower())
 
+    def test_data_quality_report_emitted_with_completeness(self):
+        plan = create_api_plan(self.schema)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            files = generate_project(plan, Path(tmpdir))
+            self.assertIn("docs/data-quality.md", files)
+            md = Path(files["docs/data-quality.md"]).read_text(encoding="utf-8")
+
+        self.assertIn("# Data Quality Report", md)
+        self.assertIn("Completeness", md)
+        self.assertIn("| `id` |", md)
+
     def test_rfc7807_problem_details_handlers(self):
         plan = create_api_plan(self.schema, intent="Support error reporting", auth_enabled=False)
         app, code = self._generate_and_load_app(plan)

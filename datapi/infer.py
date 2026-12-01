@@ -56,6 +56,7 @@ class FieldDef:
     example: Any = None
     enum_values: Optional[List[str]] = None
     description: str = ""
+    non_null_count: int = -1  # rows where this field was non-null; -1 = unknown
 
 
 @dataclass
@@ -66,6 +67,7 @@ class SchemaDef:
     primary_key: Optional[str] = None
     sample_records: List[Dict[str, Any]] = field(default_factory=list)
     foreign_keys: List[ForeignKeyDef] = field(default_factory=list)
+    row_count: int = 0  # total source rows observed during inference; 0 = unknown
 
 
 def _sanitize_field_name(name: str) -> str:
@@ -200,6 +202,7 @@ def infer_schema_from_records(
                 example=stats["example"],
                 enum_values=enum_values,
                 description=f"{col_name.replace('_', ' ').capitalize()} field",
+                non_null_count=stats["non_null_count"],
             )
         )
 
@@ -220,6 +223,7 @@ def infer_schema_from_records(
         fields=fields,
         primary_key=pk_candidate,
         sample_records=records[:100],  # keep first 100 as seed
+        row_count=total_rows,
     )
 
 

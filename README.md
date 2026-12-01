@@ -246,7 +246,11 @@ my_customer_api/
 │   └── client.py           # Zero-dependency typed Python SDK (retries + RFC 7807 errors)
 ├── tests/
 │   ├── __init__.py
-│   └── test_api.py         # Automated contract test suite (health, CRUD, 404, 401 auth)
+│   ├── test_api.py         # Automated contract test suite (health, CRUD, 404, 401 auth)
+│   └── test_contract.py    # OpenAPI conformance + hostile-input cases
+├── docs/
+│   ├── api-reference.html  # Branded static API reference (endpoints + schemas)
+│   └── data-quality.md     # Per-field completeness, enums, PKs, FK relationships
 └── terraform/
     └── main.tf             # Google Cloud Run v2 + Secret Manager IAM policy
 ```

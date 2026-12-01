@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`docs/api-reference.html`) directly from a dataset or directory — the
   same branded document generated projects ship — without running full
   project generation. Supports `--intent`, `--out`, and `--open`.
+- **Generated data-quality report**: every project now emits
+  `docs/data-quality.md` — per-resource tables of field type/format,
+  completeness over ingested rows, PK/enum/filter flags, examples, FK
+  relationships, and null-rate warnings. Inference now carries
+  `row_count`/`non_null_count` stats (`FieldDef`, `SchemaDef`).
 
 ## [0.2.0] - 2026-11-30
 
