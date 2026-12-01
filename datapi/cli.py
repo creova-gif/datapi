@@ -15,7 +15,7 @@ from pathlib import Path
 from datapi import __version__
 from datapi.infer import SchemaDef, FieldDef, infer_from_file, infer_from_directory
 from datapi.planner import create_api_plan
-from datapi.generator import generate_project
+from datapi.generator import generate_project, generate_openapi_spec, generate_api_docs_html
 from datapi.diff import SchemaDiff, diff_files
 from datapi.patcher import generate_pr_markdown, patch_consumer_directory
 from datapi.deployer import (
@@ -123,6 +123,34 @@ def cmd_generate(args: argparse.Namespace) -> None:
     print("  pip install -r requirements-dev.txt")
     print("  pytest tests/")
     print("  uvicorn app.main:app --reload\n")
+
+
+def cmd_docs(args: argparse.Namespace) -> None:
+    data_path = Path(args.data)
+    out_dir = Path(args.out) if args.out else Path("./docs")
+
+    print(f"\n📄 Datapi Docs: Building API reference from '{data_path}'...")
+    if data_path.is_dir():
+        schemas = infer_from_directory(data_path)
+        if not schemas:
+            print(f"❌ Error: No valid data files found in directory '{data_path}'.")
+            return
+        plan = create_api_plan(schemas, intent=args.intent)
+    else:
+        schema = infer_from_file(data_path, resource_name=args.name)
+        plan = create_api_plan(schema, intent=args.intent)
+
+    spec = generate_openapi_spec(plan)
+    html = generate_api_docs_html(plan, spec)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    docs_path = out_dir / "api-reference.html"
+    docs_path.write_text(html, encoding="utf-8")
+
+    print(f"   + {docs_path}")
+    print(f"\n✅ API reference written to '{docs_path}'.")
+    if args.open:
+        webbrowser.open(docs_path.resolve().as_uri())
 
 
 def cmd_diff(args: argparse.Namespace) -> None:
@@ -373,6 +401,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     gen_parser.add_argument("--out", "-o", help="Output directory path")
     gen_parser.set_defaults(func=cmd_generate)
+
+    # Docs (standalone API reference, no full project generation)
+    docs_parser = subparsers.add_parser(
+        "docs", help="Generate a standalone static API reference (docs/api-reference.html) from a dataset"
+    )
+    docs_parser.add_argument("--data", "-d", required=True, help="Path to input file or directory (.csv, .json, .sqlite)")
+    docs_parser.add_argument("--name", "-n", help="Override resource name")
+    docs_parser.add_argument("--intent", "-i", help="Natural language intent (e.g. 'read-only')")
+    docs_parser.add_argument("--out", "-o", default="./docs", help="Output directory (default: ./docs)")
+    docs_parser.add_argument("--open", action="store_true", help="Open the reference in the default browser")
+    docs_parser.set_defaults(func=cmd_docs)
 
     # Diff (schema drift detection)
     diff_parser = subparsers.add_parser("diff", help="Diff two schemas/datasets to detect breaking drift & generate PRs")

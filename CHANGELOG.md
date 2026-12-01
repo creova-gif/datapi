@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`datapi docs` command**: emits a standalone static API reference
+  (`docs/api-reference.html`) directly from a dataset or directory — the
+  same branded document generated projects ship — without running full
+  project generation. Supports `--intent`, `--out`, and `--open`.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added

@@ -265,6 +265,7 @@ usage: datapi [-h] {inspect,generate,diff,patch,studio,serve,deploy} ...
 | :--- | :--- | :--- |
 | `datapi inspect` | Print inferred field types, nullability, PKs, and filter candidates | `-d/--data <file>`, `-n/--name <resource>` |
 | `datapi generate` | Emit FastAPI app, OpenAPI 3.1, Pytest suite, Py/TS SDKs, Dockerfile & Cloud Run Terraform | `-d/--data`, `-o/--out`, `--auth [api-key]`, `--mock <N>`, `-i/--intent "read-only"` |
+| `datapi docs` | Emit a standalone static API reference (`docs/api-reference.html`) without a full project | `-d/--data <file\|dir>`, `-o/--out`, `-i/--intent`, `--open` |
 | `datapi diff` | Detect breaking vs. non-breaking schema drift and emit automated PR markdown | `-a/--old`, `-b/--new`, `-p/--pr <pr_body.md>` |
 | `datapi patch` | Dry-run (or `--apply`) AST/token migrations across consumer `.py`/`.ts`/`.tsx` files | `--consumer-dir`, `-a/--old`, `-b/--new` (or `-f/--diff`), `--apply` |
 | `datapi heal` | SelfHeal drift check: report + staged consumer patches; exit 2 on breaking drift for CI gating | `-a/--old`, `-b/--new`, `-r/--report`, `--consumer-dir`, `--apply` |
