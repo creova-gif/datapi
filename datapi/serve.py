@@ -18,7 +18,9 @@ with authenticated multipart upload + isolated per-tenant build workers.
 import hashlib
 import hmac
 import json
+import sqlite3
 import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -29,6 +31,7 @@ from urllib.parse import urlparse
 from datapi.infer import infer_from_file, infer_from_directory
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project
+from datapi.jobqueue import JobScheduler
 
 _MOCK_MAX = 1000
 _LOOPBACK_HOSTNAMES = {"localhost", "127.0.0.1", "::1"}
@@ -89,11 +92,72 @@ class TenantAuth:
 
 
 class JobRegistry:
-    """In-process job store. The cloud design swaps this for a durable DB."""
+    """Job store backed by an in-memory dict plus optional SQLite durability.
 
-    def __init__(self):
+    With ``db_path`` set, every create/update is upserted into a ``jobs``
+    table and existing rows are loaded at boot, so job history survives
+    control-plane restarts. Without it the registry is memory-only.
+    """
+
+    _SCHEMA = """
+    CREATE TABLE IF NOT EXISTS jobs (
+        job_id TEXT PRIMARY KEY,
+        tenant_id TEXT,
+        status TEXT NOT NULL,
+        spec TEXT NOT NULL,
+        output_dir TEXT,
+        files TEXT NOT NULL DEFAULT '[]',
+        error TEXT
+    )
+    """
+
+    def __init__(self, db_path: Optional[Path] = None):
         self._lock = threading.Lock()
         self._jobs: Dict[str, Dict[str, Any]] = {}
+        self._db_path = Path(db_path) if db_path else None
+        if self._db_path is not None:
+            self._db_path.parent.mkdir(parents=True, exist_ok=True)
+            with self._connect() as conn:
+                conn.execute(self._SCHEMA)
+            self._load()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(str(self._db_path), timeout=10)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _load(self) -> None:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM jobs").fetchall()
+        for row in rows:
+            self._jobs[row["job_id"]] = {
+                "job_id": row["job_id"],
+                "tenant_id": row["tenant_id"],
+                "status": row["status"],
+                "spec": json.loads(row["spec"]),
+                "output_dir": row["output_dir"],
+                "files": json.loads(row["files"]),
+                "error": row["error"],
+            }
+
+    def _persist(self, job: Dict[str, Any]) -> None:
+        if self._db_path is None:
+            return
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO jobs"
+                " (job_id, tenant_id, status, spec, output_dir, files, error)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    job["job_id"],
+                    job.get("tenant_id"),
+                    job["status"],
+                    json.dumps(job.get("spec") or {}),
+                    job.get("output_dir"),
+                    json.dumps(job.get("files") or []),
+                    job.get("error"),
+                ),
+            )
 
     def create(self, spec: Dict[str, Any], tenant_id: Optional[str] = None) -> Dict[str, Any]:
         job = {
@@ -107,6 +171,7 @@ class JobRegistry:
         }
         with self._lock:
             self._jobs[job["job_id"]] = job
+            self._persist(job)
         return job
 
     def get(self, job_id: str) -> Optional[Dict[str, Any]]:
@@ -124,12 +189,32 @@ class JobRegistry:
         with self._lock:
             if job_id in self._jobs:
                 self._jobs[job_id].update(fields)
+                self._persist(self._jobs[job_id])
 
 
-def run_generation(job: Dict[str, Any], jobs_dir: Path, registry: JobRegistry) -> None:
-    """Executes the datapi pipeline for one job; same steps as `datapi generate`."""
+def run_generation(
+    job: Dict[str, Any],
+    jobs_dir: Path,
+    registry: JobRegistry,
+    timeout_seconds: Optional[float] = None,
+) -> None:
+    """Executes the datapi pipeline for one job; same steps as `datapi generate`.
+
+    ``timeout_seconds`` is a cooperative deadline checked between pipeline
+    stages — stdlib Python cannot interrupt a running thread, so exceeding
+    it marks the job ``timeout`` at the next checkpoint rather than killing
+    in-flight work.
+    """
     job_id = job["job_id"]
     spec = job["spec"]
+    deadline = time.monotonic() + timeout_seconds if timeout_seconds is not None else None
+
+    def _expired() -> bool:
+        return deadline is not None and time.monotonic() > deadline
+
+    def _timeout() -> None:
+        registry.update(job_id, status="timeout", error=f"exceeded {timeout_seconds}s job timeout")
+
     registry.update(job_id, status="running")
     try:
         data_path = Path(spec["data"])
@@ -137,12 +222,18 @@ def run_generation(job: Dict[str, Any], jobs_dir: Path, registry: JobRegistry) -
             schemas = infer_from_directory(data_path)
         else:
             schemas = infer_from_file(data_path, resource_name=spec.get("name"))
+        if _expired():
+            _timeout()
+            return
         plan = create_api_plan(
             schemas,
             intent=spec.get("intent"),
             auth_enabled=bool(spec.get("auth")),
             mock_count=int(spec.get("mock") or 0),
         )
+        if _expired():
+            _timeout()
+            return
         tenant_dir = _DEFAULT_TENANT_DIR if not job.get("tenant_id") else job["tenant_id"]
         out_dir = (jobs_dir / tenant_dir / job_id).resolve()
         files = generate_project(plan, out_dir)
@@ -156,7 +247,12 @@ def run_generation(job: Dict[str, Any], jobs_dir: Path, registry: JobRegistry) -
         registry.update(job_id, status="failed", error=str(exc))
 
 
-def make_handler(jobs_dir: Path, registry: JobRegistry, auth: Optional[TenantAuth] = None):
+def make_handler(
+    jobs_dir: Path,
+    registry: JobRegistry,
+    auth: Optional[TenantAuth] = None,
+    scheduler=None,
+):
     class ServeHandler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             pass
@@ -248,19 +344,43 @@ def make_handler(jobs_dir: Path, registry: JobRegistry, auth: Optional[TenantAut
                 return
 
             job = registry.create(spec, tenant_id=tenant)
-            thread = threading.Thread(
-                target=run_generation, args=(job, jobs_dir, registry), daemon=True
-            )
-            thread.start()
+            if scheduler is not None:
+                if not scheduler.submit(job):
+                    registry.update(job["job_id"], status="failed", error="queue full")
+                    self._send_json(429, {"detail": "job queue is full; retry later"})
+                    return
+            else:
+                thread = threading.Thread(
+                    target=run_generation, args=(job, jobs_dir, registry), daemon=True
+                )
+                thread.start()
             self._send_json(202, {"job_id": job["job_id"], "status": "queued"})
 
     return ServeHandler
 
 
-def serve(host: str, port: int, jobs_dir: Path, auth: Optional[TenantAuth] = None) -> None:
+def serve(
+    host: str,
+    port: int,
+    jobs_dir: Path,
+    auth: Optional[TenantAuth] = None,
+    max_global: int = 4,
+    max_per_tenant: Optional[int] = 2,
+    max_queue: int = 100,
+    timeout_seconds: Optional[float] = 300,
+) -> None:
     jobs_dir.mkdir(parents=True, exist_ok=True)
-    registry = JobRegistry()
-    httpd = ThreadingHTTPServer((host, port), make_handler(jobs_dir, registry, auth))
+    registry = JobRegistry(db_path=jobs_dir / "jobs.db")
+    scheduler = JobScheduler(
+        run_generation,
+        jobs_dir,
+        registry,
+        max_global=max_global,
+        max_per_tenant=max_per_tenant,
+        max_queue=max_queue,
+        timeout_seconds=timeout_seconds,
+    )
+    httpd = ThreadingHTTPServer((host, port), make_handler(jobs_dir, registry, auth, scheduler))
     if auth is not None:
         print(f"   Tenants:  {len(auth.tenants)} configured ({len(auth)} API keys)")
     if host not in _LOOPBACK_HOSTNAMES:
