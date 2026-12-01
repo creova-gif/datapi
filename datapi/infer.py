@@ -293,6 +293,194 @@ def infer_from_file(file_path: Union[str, Path], resource_name: Optional[str] = 
         raise ValueError(f"Unsupported file extension: {path.suffix}")
 
 
+# SQLite declared-type → (python_type, openapi_type, openapi_format).
+# Used for tables with no sampleable rows and as a NOT NULL refinement.
+_SQLITE_TYPE_MAP = {
+    "INT": ("int", "integer", "int64"),
+    "INTEGER": ("int", "integer", "int64"),
+    "BIGINT": ("int", "integer", "int64"),
+    "SMALLINT": ("int", "integer", "int64"),
+    "TINYINT": ("int", "integer", "int64"),
+    "MEDIUMINT": ("int", "integer", "int64"),
+    "REAL": ("float", "number", "float"),
+    "FLOAT": ("float", "number", "float"),
+    "DOUBLE": ("float", "number", "float"),
+    "NUMERIC": ("float", "number", "float"),
+    "DECIMAL": ("float", "number", "float"),
+    "BOOLEAN": ("bool", "boolean", None),
+    "BOOL": ("bool", "boolean", None),
+    "DATE": ("date", "string", "date"),
+    "DATETIME": ("datetime", "string", "date-time"),
+    "TIMESTAMP": ("datetime", "string", "date-time"),
+}
+
+
+def resolve_db_uri(value: Union[str, Path]) -> Path:
+    """Resolves a `--data` value that may be a database URI.
+
+    Supports `sqlite:///abs/path.db`, `sqlite://rel/path.db`, and `sqlite:path.db`.
+    Plain filesystem paths pass through unchanged. PostgreSQL/MySQL URIs are
+    rejected explicitly until wire-protocol adapters land.
+    """
+    s = str(value)
+    for scheme in ("postgresql", "postgres", "mysql", "mariadb"):
+        if s.lower().startswith(f"{scheme}://") or s.lower().startswith(f"{scheme}:"):
+            raise ValueError(
+                f"{scheme.upper()} introspection is not yet supported; "
+                "only sqlite:// URIs and file paths are implemented"
+            )
+    if s.lower().startswith("sqlite://"):
+        s = s[len("sqlite://"):]
+    elif s.lower().startswith("sqlite:"):
+        s = s[len("sqlite:"):]
+    while s.startswith("//"):
+        s = s[1:]
+    return Path(s)
+
+
+def _sqlite_declared_type(decltype: str) -> Tuple[str, str, Optional[str]]:
+    token = (decltype or "").strip().upper()
+    for key, mapped in _SQLITE_TYPE_MAP.items():
+        if token.startswith(key):
+            return mapped
+    return ("str", "string", None)
+
+
+def _fields_from_declared_columns(
+    columns: List[Tuple], resource_name: str
+) -> Tuple[List[FieldDef], Optional[str], Dict[str, bool]]:
+    """Builds FieldDefs purely from PRAGMA table_info rows (empty-table fallback).
+
+    Returns (fields, primary_key, notnull_by_field).
+    """
+    fields: List[FieldDef] = []
+    pk_candidate: Optional[str] = None
+    notnull_by_field: Dict[str, bool] = {}
+    for _cid, name, decltype, notnull, _dflt, pk in columns:
+        fname = _sanitize_field_name(name)
+        py_t, oapi_t, oapi_fmt = _sqlite_declared_type(decltype)
+        is_pk = pk > 0
+        if is_pk and pk_candidate is None:
+            pk_candidate = fname
+        is_filter = is_pk or "status" in fname or "category" in fname or "type" in fname
+        fields.append(
+            FieldDef(
+                name=fname,
+                python_type=py_t,
+                openapi_type=oapi_t,
+                openapi_format=oapi_fmt,
+                nullable=not notnull,
+                is_primary_key=is_pk,
+                is_filter_candidate=is_filter,
+                description=f"{fname.replace('_', ' ').capitalize()} field",
+                non_null_count=0,
+            )
+        )
+        notnull_by_field[fname] = bool(notnull)
+    if not pk_candidate and fields:
+        fields[0].is_primary_key = True
+        pk_candidate = fields[0].name
+    return fields, pk_candidate, notnull_by_field
+
+
+def introspect_sqlite(source: Union[str, Path]) -> List[SchemaDef]:
+    """Live introspection of a SQLite database.
+
+    Enumerates every user table and returns one SchemaDef per table, using
+    declared constraints (PRAGMA table_info / foreign_key_list) for primary
+    keys, foreign keys, and nullability, COUNT(*) for row_count, and up to
+    1000 sampled rows per table for value-level type/enum inference.
+    """
+    path = resolve_db_uri(source)
+    if not path.exists():
+        raise FileNotFoundError(f"SQLite database not found: {path}")
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' "
+        "AND name NOT LIKE 'sqlite_%' ORDER BY name"
+    )
+    tables = [r[0] for r in cur.fetchall()]
+    if not tables:
+        conn.close()
+        raise ValueError(f"No tables found in SQLite database {path}")
+
+    schemas: List[SchemaDef] = []
+    for table in tables:
+        esc = str(table).replace('"', '""')
+        resource_name = str(table).rstrip("s").lower()
+        cur.execute(f'PRAGMA table_info("{esc}")')
+        columns = cur.fetchall()
+        cur.execute(f'SELECT COUNT(*) FROM "{esc}"')
+        row_count = int(cur.fetchone()[0])
+        cur.execute(f'SELECT * FROM "{esc}" LIMIT 1000')
+        rows = [dict(r) for r in cur.fetchall()]
+
+        col_notnull = {
+            _sanitize_field_name(c[1]): bool(c[3]) for c in columns
+        }
+        pk_fields = {
+            _sanitize_field_name(c[1]) for c in columns if c[5] > 0
+        }
+
+        if rows:
+            schema = infer_schema_from_records(rows, resource_name=resource_name)
+            # Declared NOT NULL is authoritative over sample observation.
+            for f in schema.fields:
+                if col_notnull.get(f.name):
+                    f.nullable = False
+            # Declared PK overrides name-heuristic PK detection.
+            if pk_fields:
+                pk_candidate = None
+                for f in schema.fields:
+                    f.is_primary_key = f.name in pk_fields
+                    if f.name in pk_fields and pk_candidate is None:
+                        pk_candidate = f.name
+                schema.primary_key = pk_candidate or schema.primary_key
+        else:
+            fields, pk_candidate, _ = _fields_from_declared_columns(
+                columns, resource_name
+            )
+            schema = SchemaDef(
+                resource_name=resource_name,
+                plural_name=(
+                    f"{resource_name}s"
+                    if not resource_name.endswith("s")
+                    else resource_name
+                ),
+                fields=fields,
+                primary_key=pk_candidate,
+                sample_records=[],
+            )
+
+        cur.execute(f'PRAGMA foreign_key_list("{esc}")')
+        for _id, _seq, ref_table, from_col, to_col, *_ in cur.fetchall():
+            if not from_col:
+                continue
+            target_resource = str(ref_table).rstrip("s").lower()
+            target_field = (
+                _sanitize_field_name(to_col) if to_col else "id"
+            )
+            fk = ForeignKeyDef(
+                field_name=_sanitize_field_name(from_col),
+                target_resource=target_resource,
+                target_field=target_field,
+            )
+            if not any(
+                x.field_name == fk.field_name
+                and x.target_resource == fk.target_resource
+                for x in schema.foreign_keys
+            ):
+                schema.foreign_keys.append(fk)
+
+        schema.row_count = row_count
+        schemas.append(schema)
+
+    conn.close()
+    return infer_multi_table_relationships(schemas)
+
+
 def infer_multi_table_relationships(schemas: List[SchemaDef]) -> List[SchemaDef]:
     """
     Infers foreign key relationships across multiple schemas.
@@ -394,18 +582,7 @@ def infer_from_directory(dir_path: Union[str, Path]) -> List[SchemaDef]:
                 pass
         elif ext in (".sqlite", ".sqlite3", ".db"):
             try:
-                conn = sqlite3.connect(f)
-                conn.row_factory = sqlite3.Row
-                cur = conn.cursor()
-                cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
-                tables = [r[0] for r in cur.fetchall()]
-                for table in tables:
-                    escaped_table = str(table).replace('"', '""')
-                    cur.execute(f'SELECT * FROM "{escaped_table}" LIMIT 100')
-                    rows = [dict(r) for r in cur.fetchall()]
-                    if rows:
-                        schemas.append(infer_schema_from_records(rows, resource_name=table.rstrip("s").lower()))
-                conn.close()
+                schemas.extend(introspect_sqlite(f))
             except Exception:
                 pass
 

@@ -50,7 +50,7 @@ commit `b8f1bbc`). Status legend: ✅ shipped and tested · 🟡 scaffold/partia
 
 | Capability | Status | Notes |
 |---|---|---|
-| Live DB introspection (`--db-uri` Postgres/MySQL wire protocol) | ⬜ | Phase 3 in `docs/MASTER_ARCHITECTURE_AND_MOAT.md`. |
+| Live DB introspection | 🟡 | `sqlite://` URIs and `.db` files introspect all tables with declared PKs/FKs/NOT NULL and real row counts (`introspect_sqlite`). PostgreSQL/MySQL wire-protocol adapters remain Phase 3. |
 | Hosted drift-webhook GitHub App | ⬜ | Phase 3; `serve` scaffold is the first step. |
 | In-browser runtime (Pyodide WASM) | ⬜ | Phase 3. |
 | Scoped API keys (`API_KEYS` JSON map, read/write scopes) | ✅ | `API_KEY` legacy var grants both scopes; unknown key → 401, missing scope → 403. |
