@@ -26,6 +26,12 @@ from datapi.infer import (
     resolve_db_uri,
 )
 from datapi.openapi_import import schemas_from_openapi_file
+from datapi.plugins import (
+    apply_plan_hooks,
+    load_plugins,
+    plugin_label,
+    run_generate_hooks,
+)
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project, generate_openapi_spec, generate_api_docs_html
 from datapi.diff import SchemaDiff, diff_files
@@ -126,7 +132,8 @@ def cmd_inspect(args: argparse.Namespace) -> None:
     print(f"\nSample records ingested: {len(schema.sample_records)}")
 
 
-def _print_plan_and_generate(plan, out_dir: Path) -> None:
+def _print_plan_and_generate(plan, out_dir: Path, plugins=None) -> None:
+    plugins = plugins or []
     print("   [2/3] API Plan formulated:")
     for s in plan.all_schemas:
         print(f"         - Resource '{s.resource_name}': GET /{s.plural_name}, GET /{s.plural_name}/{{id}}", end="")
@@ -147,9 +154,13 @@ def _print_plan_and_generate(plan, out_dir: Path) -> None:
         print("         - Storage: SQLite (durable, DATABASE_PATH)")
     elif plan.db_backend == "postgres":
         print("         - Storage: PostgreSQL (durable, DATABASE_URL)")
+    if plugins:
+        print(f"         - Plugins: {', '.join(plugin_label(p) for p in plugins)}")
 
     print(f"   [3/3] Emitting artifacts to '{out_dir}'...")
     generated = generate_project(plan, out_dir)
+    for rel in run_generate_hooks(plan, out_dir, plugins):
+        generated[rel] = str(out_dir / rel)
     for rel, abs_path in generated.items():
         print(f"         + {rel}")
 
@@ -162,6 +173,12 @@ def _print_plan_and_generate(plan, out_dir: Path) -> None:
 
 
 def cmd_generate(args: argparse.Namespace) -> None:
+    try:
+        plugins = load_plugins(getattr(args, "plugin", None) or [])
+    except ValueError as exc:
+        print(f"❌ Error: {exc}")
+        sys.exit(1)
+
     openapi_arg = getattr(args, "openapi", None)
     if openapi_arg:
         spec_path = Path(openapi_arg)
@@ -183,7 +200,8 @@ def cmd_generate(args: argparse.Namespace) -> None:
             mock_count=args.mock if hasattr(args, "mock") else 0,
             db_backend=args.db if hasattr(args, "db") else "memory",
         )
-        _print_plan_and_generate(plan, out_dir)
+        apply_plan_hooks(plan, plugins)
+        _print_plan_and_generate(plan, out_dir, plugins)
         return
 
     if not args.data:
@@ -227,7 +245,8 @@ def cmd_generate(args: argparse.Namespace) -> None:
             db_backend=args.db if hasattr(args, "db") else "memory",
         )
 
-    _print_plan_and_generate(plan, out_dir)
+    apply_plan_hooks(plan, plugins)
+    _print_plan_and_generate(plan, out_dir, plugins)
 
 
 def cmd_docs(args: argparse.Namespace) -> None:
@@ -509,6 +528,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Storage backend for the generated app: in-memory dict (default), durable SQLite file, or PostgreSQL via DATABASE_URL",
     )
     gen_parser.add_argument("--out", "-o", help="Output directory path")
+    gen_parser.add_argument(
+        "--plugin",
+        action="append",
+        default=[],
+        metavar="PATH_OR_MODULE",
+        help="Load a datapi plugin (.py file or dotted module) exposing plan_hook/generate_hook; repeatable. Installed packages can also register via the 'datapi.plugins' entry-point group.",
+    )
     gen_parser.set_defaults(func=cmd_generate)
 
     # Docs (standalone API reference, no full project generation)
