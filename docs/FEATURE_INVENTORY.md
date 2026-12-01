@@ -53,6 +53,6 @@ commit `b8f1bbc`). Status legend: ✅ shipped and tested · 🟡 scaffold/partia
 | Live DB introspection (`--db-uri` Postgres/MySQL wire protocol) | ⬜ | Phase 3 in `docs/MASTER_ARCHITECTURE_AND_MOAT.md`. |
 | Hosted drift-webhook GitHub App | ⬜ | Phase 3; `serve` scaffold is the first step. |
 | In-browser runtime (Pyodide WASM) | ⬜ | Phase 3. |
-| RBAC / scoped keys beyond global API key | ⬜ | Single global `API_KEY` today. |
-| Contract testing vs OpenAPI | ⬜ | Generated pytest covers CRUD; no spec-conformance contract suite yet. |
+| Scoped API keys (`API_KEYS` JSON map, read/write scopes) | ✅ | `API_KEY` legacy var grants both scopes; unknown key → 401, missing scope → 403. |
+| Contract testing vs OpenAPI | ✅ | Generated `tests/test_contract.py` asserts spec-declared routes, response envelopes, RFC-7807 problem+json errors, and hostile inputs. |
 | Hosted multi-tenant platform | 🟡 | Design doc + `serve` scaffold only. |

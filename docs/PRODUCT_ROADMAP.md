@@ -15,17 +15,17 @@ decision recorded in `docs/designs/apigen-schema-to-api-wedge.md`.
   Homebrew formula, `serve` control-plane scaffold.
 
 ### M1 — Commercial readiness (this cycle)
-- [ ] Generated API documentation site (`datapi docs`) + contract tests vs OpenAPI.
-- [ ] Scoped authorization beyond global key (read-only key role).
-- [ ] Malicious-input + incompatible-schema validation suite.
-- [ ] Threat model, privacy, pricing, commercialization, launch docs.
-- [ ] Release evidence + verified demo (import → secure → test → doc → deploy).
+- [x] Generated API documentation site (`datapi docs`) + contract tests vs OpenAPI.
+- [x] Scoped authorization beyond global key (read-only key role).
+- [x] Malicious-input + incompatible-schema validation suite.
+- [x] Threat model, privacy, pricing, commercialization, launch docs.
+- [x] Release evidence + verified demo (import → secure → test → doc → deploy).
 
 ### M2 — Depth
 - [ ] Live DB introspection (`--db-uri` PostgreSQL/MySQL).
 - [ ] Studio: generated-code review pane + version diff view.
-- [ ] `datapi heal` orchestration command (diff→patch loop, still human-gated).
-- [ ] Generated data-quality/validation rules from inferred constraints.
+- [x] `datapi heal` orchestration command (diff→patch loop, still human-gated).
+- [x] Generated data-quality/validation rules from inferred constraints.
 
 ### M3 — Hosted platform (Approach B)
 - [ ] Multi-tenant control plane (extends `serve` scaffold): auth, job queue, per-tenant build workers.
