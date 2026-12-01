@@ -34,6 +34,13 @@ PRODUCT_ROADMAP.md.
   `datapi.plugins` entry points execute arbitrary Python during
   `generate` — only load plugins you trust. Hooks apply to `generate`
   only (not `inspect`, `docs`, `deploy`).
+- **Studio WASM runtime is semantic, not verbatim:** the in-browser
+  Pyodide runtime (`wasm_runtime.py`) re-implements the generated REST
+  contract in stdlib Python — FastAPI/Pydantic cannot execute under
+  Pyodide. It covers the single-resource CRUD surface Studio models
+  (no auth scopes, idempotency keys, or multi-resource plans), requires
+  network access to the jsDelivr Pyodide CDN on first use, and falls
+  back to the JS mock if the CDN is unreachable.
 
 ## Generated services
 

@@ -44,4 +44,4 @@ where = ["."]
 include = ["datapi*"]
 
 [tool.setuptools.package-data]
-datapi = ["studio/*.html", "studio/assets/*.svg"]
+datapi = ["studio/*.html", "studio/*.py", "studio/assets/*.svg"]
