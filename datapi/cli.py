@@ -181,6 +181,8 @@ def cmd_generate(args: argparse.Namespace) -> None:
         print(f"         - Mock Synthesis: {plan.mock_count} records")
     if plan.db_backend == "sqlite":
         print("         - Storage: SQLite (durable, DATABASE_PATH)")
+    elif plan.db_backend == "postgres":
+        print("         - Storage: PostgreSQL (durable, DATABASE_URL)")
 
     print(f"   [3/3] Emitting artifacts to '{out_dir}'...")
     generated = generate_project(plan, out_dir)
@@ -465,9 +467,9 @@ def build_parser() -> argparse.ArgumentParser:
     gen_parser.add_argument("--mock", type=int, default=0, help="Synthesize N mock records for the schema")
     gen_parser.add_argument(
         "--db",
-        choices=["memory", "sqlite"],
+        choices=["memory", "sqlite", "postgres"],
         default="memory",
-        help="Storage backend for the generated app: in-memory dict (default) or durable SQLite file",
+        help="Storage backend for the generated app: in-memory dict (default), durable SQLite file, or PostgreSQL via DATABASE_URL",
     )
     gen_parser.add_argument("--out", "-o", help="Output directory path")
     gen_parser.set_defaults(func=cmd_generate)

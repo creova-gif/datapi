@@ -22,7 +22,11 @@ Interactive docs at `/docs`, `/redoc`, `/scalar`; static reference at
 
 Every generated project includes a `Dockerfile`: `python:3.12-slim`,
 non-root `appuser` (UID 10001), `${PORT}`-parameterized. With `--db sqlite`
-it also provisions a writable `/data` dir and sets `DATABASE_PATH`.
+it also provisions a writable `/data` dir and sets `DATABASE_PATH`. With
+`--db postgres` it emits a `DATABASE_URL` placeholder — pass the real
+`postgresql://` string at runtime (e.g. `-e DATABASE_URL=...` or a secret
+manager env var); Terraform wires it to a sensitive `database_url` variable
+backed by GCP Secret Manager.
 
 ```bash
 docker build -t myapi .
@@ -40,8 +44,9 @@ docker run -p 8080:8080 -e PORT=8080 -e API_KEYS='{"k":"read,write"}' myapi
 - **Fly.io** — `fly.toml`; secrets via `fly secrets set`.
 
 Cloud Run note: its filesystem is ephemeral — `--db sqlite` there is for dev
-and persistent-volume deployments; prefer `memory` (ephemeral) or a managed
-DB (roadmap) for stateful Cloud Run services.
+and persistent-volume deployments; prefer `memory` (ephemeral) or
+`--db postgres` with `DATABASE_URL` (Cloud SQL, Neon, RDS, etc.) for
+stateful Cloud Run services.
 
 ## Infrastructure hardening checklist for a deployed generated service
 

@@ -26,6 +26,7 @@ decision recorded in `docs/designs/apigen-schema-to-api-wedge.md`.
 - [x] Studio: generated-code review pane + version diff view.
 - [x] `datapi heal` orchestration command (diff→patch loop, still human-gated).
 - [x] Generated data-quality/validation rules from inferred constraints.
+- [x] Postgres-native backend (`--db postgres`) — vendored stdlib wire client, `DATABASE_URL`, Secret Manager wiring.
 
 ### M3 — Hosted platform (Approach B)
 - [ ] Multi-tenant control plane (extends `serve` scaffold): auth, job queue, per-tenant build workers.
@@ -35,7 +36,6 @@ decision recorded in `docs/designs/apigen-schema-to-api-wedge.md`.
 
 ### Backlog
 - Pyodide WASM in-browser FastAPI runtime in Studio.
-- Postgres-native backend alongside sqlite (`--db postgres`).
 - OpenAPI-import mode (reverse: spec → stubs).
 - Plugin system for custom generators.
 
