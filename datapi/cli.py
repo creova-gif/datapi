@@ -447,7 +447,16 @@ def cmd_serve(args: argparse.Namespace) -> None:
         except (OSError, ValueError) as exc:
             print(f"❌ Error: cannot load tenants config '{tenants_path}': {exc}")
             sys.exit(1)
-    serve(host=args.host, port=args.port, jobs_dir=Path(args.jobs_dir), auth=auth)
+    serve(
+        host=args.host,
+        port=args.port,
+        jobs_dir=Path(args.jobs_dir),
+        auth=auth,
+        max_global=args.max_jobs,
+        max_per_tenant=args.max_jobs_per_tenant,
+        max_queue=args.queue_size,
+        timeout_seconds=args.job_timeout,
+    )
 
 
 def cmd_deploy(args: argparse.Namespace) -> None:
@@ -640,6 +649,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to a tenants config enabling API-key auth and per-tenant job isolation "
         "({'tenants': {'<id>': {'keys': ['dapi_...']}}}). Without it the scaffold stays unauthenticated.",
     )
+    serve_parser.add_argument("--max-jobs", type=int, default=4, help="Global concurrent generation jobs (default: 4)")
+    serve_parser.add_argument("--max-jobs-per-tenant", type=int, default=2, help="Concurrent generation jobs per tenant (default: 2)")
+    serve_parser.add_argument("--queue-size", type=int, default=100, help="Max queued jobs before 429 responses (default: 100)")
+    serve_parser.add_argument("--job-timeout", type=float, default=300, help="Cooperative per-job timeout in seconds (default: 300)")
     serve_parser.set_defaults(func=cmd_serve)
 
     # Deploy

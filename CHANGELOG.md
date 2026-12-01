@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Bounded job queue + durable job store for `datapi serve`**: generation
+  jobs now run through `datapi/jobqueue.py` `JobScheduler` — a global
+  concurrency cap (`--max-jobs`, default 4), per-tenant cap
+  (`--max-jobs-per-tenant`, default 2), bounded queue depth
+  (`--queue-size`, default 100 → HTTP 429 when full), and a cooperative
+  per-job timeout (`--job-timeout`, default 300s, checked between
+  pipeline stages; stdlib cannot kill a running thread). `JobRegistry`
+  persists every job to `<jobs-dir>/jobs.db` (SQLite, stdlib) so job
+  history survives control-plane restarts.
 - **Multi-tenant control plane slice (`datapi serve --tenants`)**: opt-in
   API-key authentication and per-tenant job isolation for the hosted
   platform scaffold. `--tenants tenants.json` accepts

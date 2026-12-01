@@ -74,9 +74,12 @@ PRODUCT_ROADMAP.md.
 
 - **Studio is a single-file static preview** — it mirrors generation in the
   browser for exploration; it's not the full compiler (no DuckDB, no FS).
-- **`datapi serve` is a scaffold** — synchronous, single-process, no auth on
-  the control plane itself beyond loopback defaults; it is not the hosted
-  platform, and shouldn't be exposed beyond localhost.
+- **`datapi serve` is a scaffold** — single-process, in-memory queue (queued
+  jobs are lost on restart; a job interrupted mid-run stays `running` in
+  `jobs.db`), cooperative timeouts only (a hung `generate_project` cannot be
+  killed), and no real worker isolation. `--tenants` adds API-key auth and
+  per-tenant isolation but it is not the hosted platform; don't expose it
+  beyond localhost without a real auth/mTLS layer.
 
 ## Commercial layer
 
