@@ -258,7 +258,8 @@ def generate_cloudrun_manifests(
             service_name = "datapi-service"
 
     auth_enabled = bool(plan and getattr(plan, "auth_enabled", False))
-    return generate_terraform(service_name, auth_enabled=auth_enabled)
+    db_backend = getattr(plan, "db_backend", "memory") if plan else "memory"
+    return generate_terraform(service_name, auth_enabled=auth_enabled, db_backend=db_backend)
 
 
 def generate_deployment_bundle(

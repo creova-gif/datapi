@@ -8,7 +8,7 @@ commit `b8f1bbc`). Status legend: ✅ shipped and tested · 🟡 scaffold/partia
 | Command | Status | Notes |
 |---|---|---|
 | `inspect` | ✅ | Infers schema from a file or `--schema-dir` directory; prints JSON/ANSI. |
-| `generate` | ✅ | Full project: OpenAPI 3.1, FastAPI app, pytest suite, Dockerfile, Terraform, README. Flags: `--data`, `--schema-dir`, `--out`, `--mock`, `--auth [api-key]`, `--db {memory,sqlite}`, `--intent`, `--name`. |
+| `generate` | ✅ | Full project: OpenAPI 3.1, FastAPI app, pytest suite, Dockerfile, Terraform, README. Flags: `--data`, `--schema-dir`, `--out`, `--mock`, `--auth [api-key]`, `--db {memory,sqlite,postgres}`, `--intent`, `--name`. |
 | `diff` | ✅ | Detects schema drift between two datasets/specs; flags breaking changes. |
 | `patch` | ✅ | AST-patches consumer `.ts`/`.py` code when schemas drift (`-a`/`-b` schema pair). |
 | `studio` | ✅ | Single-file local browser Studio: schema preview, request simulator, version diff vs previous generation, ZIP export. |
@@ -25,12 +25,12 @@ commit `b8f1bbc`). Status legend: ✅ shipped and tested · 🟡 scaffold/partia
 | Pagination | ✅ | Offset + cursor (`next_cursor`, `has_more`). |
 | Filtering / sorting | ✅ | Column filters, `sort`/`order`. |
 | Auth | ✅ | `--auth api-key` (bare `--auth` backward compatible); `API_KEY` env, fail-closed, 401 tests generated. |
-| Storage backends | ✅ | `memory` (dict, byte-identical output) · `sqlite` (durable, `DATABASE_PATH`, atomic int-PK allocation, seed-once marker, Decimal/bool coercion). |
+| Storage backends | ✅ | `memory` (dict, byte-identical output) · `sqlite` (durable, `DATABASE_PATH`, atomic int-PK allocation, seed-once marker, Decimal/bool coercion) · `postgres` (durable, `DATABASE_URL`, vendored stdlib `pgwire` client, same store semantics). |
 | Idempotency | ✅ | `Idempotency-Key` header on POST, TTL cache. |
 | Error contract | ✅ | Uniform RFC-style error handler (`HTTPException` + `RequestValidationError` handlers). |
 | API docs UIs | ✅ | Scalar reference at `/scalar`, Swagger + ReDoc. |
 | Health check | ✅ | `GET /healthz`. |
-| Tests | ✅ | Generated `pytest` suite (CRUD, auth, health, sqlite persistence). |
+| Tests | ✅ | Generated `pytest` suite (CRUD, auth, health, sqlite + postgres persistence). |
 | TypeScript SDK | ✅ | `sdk/client.ts`, zero-dep fetch client, backoff retries. |
 | Python SDK | ✅ | `sdk/client.py`, zero-dep, backoff retries. |
 | Dockerfile | ✅ | python:3.12-slim, non-root `appuser`, writable `/data` for sqlite. |

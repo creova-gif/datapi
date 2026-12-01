@@ -313,6 +313,260 @@ class SQLiteStore(MutableMapping):
 '''
 
 
+_PG_STORAGE_CODE = '''
+# --- PostgreSQL Storage Backend ---
+_SAFE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_PG_TYPES = {"int": "BIGINT", "float": "DOUBLE PRECISION", "bool": "BOOLEAN", "str": "TEXT", "decimal": "NUMERIC"}
+_JSON_PREFIX = "JSON:"
+_ESCAPED_PREFIX = "\\\\"
+_META_TABLE = "_datapi_meta"
+_NUMERIC_KINDS = ("int", "float", "bool", "decimal")
+
+
+def _sql_ident(name):
+    if not _SAFE_IDENT_RE.fullmatch(str(name)):
+        raise ValueError(f"Unsafe SQL identifier: {name!r}")
+    return str(name)
+
+
+class PostgresStore(MutableMapping):
+    """Dict-compatible durable store backed by PostgreSQL (stdlib pgwire).
+
+    Table and column identifiers are validated against the generated schema
+    allowlist; all data values are sent as bind parameters, never interpolated.
+    """
+
+    def __init__(self, table, columns, pk, dsn):
+        self._table = _sql_ident(table)
+        self._pk = _sql_ident(pk)
+        self._columns = {_sql_ident(k): v for k, v in dict(columns).items()}
+        if self._pk not in self._columns:
+            raise ValueError(f"Primary key '{self._pk}' is missing from column map")
+        if not dsn:
+            raise RuntimeError(
+                "PostgreSQL backend requires DATABASE_URL "
+                "(e.g. postgresql://user:pass@host:5432/dbname)"
+            )
+        self._dsn = dsn
+        col_defs = []
+        for name, kind in self._columns.items():
+            if name == self._pk:
+                sql_type = "BIGINT PRIMARY KEY" if kind == "int" else "TEXT PRIMARY KEY"
+            else:
+                sql_type = _PG_TYPES[kind]
+            col_defs.append(f'"{name}" {sql_type}')
+        with self._connect() as conn:
+            conn.execute(
+                f'CREATE TABLE IF NOT EXISTS "{self._table}" ({", ".join(col_defs)})'
+            )
+            conn.execute(
+                f'CREATE TABLE IF NOT EXISTS "{_META_TABLE}" '
+                "(name TEXT PRIMARY KEY, value TEXT)"
+            )
+
+    @contextlib.contextmanager
+    def _connect(self):
+        conn = PGConnection.from_uri(self._dsn)
+        conn.connect()
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    def seed(self, records):
+        with self._connect() as conn:
+            _, marker_rows, _ = conn.execute(
+                f'SELECT 1 FROM "{_META_TABLE}" WHERE name = $1',
+                [f"seeded:{self._table}"],
+            )
+            if marker_rows:
+                return
+            for row in records:
+                row = dict(row)
+                pk_val = row.get(self._pk)
+                if pk_val is None:
+                    pk_val = str(uuid.uuid4())
+                row[self._pk] = pk_val
+                self._write_row(conn, str(pk_val), row, ignore=True)
+            conn.execute(
+                f'INSERT INTO "{_META_TABLE}" (name, value) VALUES ($1, $2) '
+                "ON CONFLICT (name) DO NOTHING",
+                [f"seeded:{self._table}", "1"],
+            )
+
+    def _encode(self, col, value):
+        kind = self._columns[col]
+        if value is None:
+            return None
+        if (
+            isinstance(value, str)
+            and not value.strip()
+            and kind in _NUMERIC_KINDS
+        ):
+            return None
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (dict, list)):
+            return _JSON_PREFIX + json.dumps(value, default=str)
+        if isinstance(value, Decimal):
+            return str(value)
+        if isinstance(value, (datetime, date)):
+            return value.isoformat()
+        if kind == "bool":
+            if isinstance(value, str):
+                return value.strip().lower() in ("true", "1", "yes", "t")
+            return bool(value)
+        if kind == "int":
+            return int(value)
+        if kind == "float":
+            return float(value)
+        if kind == "decimal":
+            return str(value)
+        if isinstance(value, (int, float)):
+            return value
+        result = str(value)
+        if result.startswith((_JSON_PREFIX, _ESCAPED_PREFIX)):
+            result = _ESCAPED_PREFIX + result
+        return result
+
+    def _decode(self, col, raw):
+        if raw is None:
+            return None
+        kind = self._columns[col]
+        if isinstance(raw, str):
+            if raw.startswith(_ESCAPED_PREFIX):
+                return raw[len(_ESCAPED_PREFIX):]
+            if raw.startswith(_JSON_PREFIX):
+                return json.loads(raw[len(_JSON_PREFIX):])
+        if kind == "bool":
+            if isinstance(raw, str):
+                return raw.strip().lower() in ("t", "true", "1", "yes")
+            return bool(raw)
+        if kind == "int":
+            return int(raw)
+        if kind == "float":
+            return float(raw)
+        if kind == "decimal":
+            return Decimal(raw)
+        return raw
+
+    def _write_row(self, conn, key, row, ignore=False):
+        encoded = {c: self._encode(c, row.get(c)) for c in self._columns}
+        encoded[self._pk] = self._encode(self._pk, key)
+        cols = list(encoded)
+        col_list = ", ".join(f'"{c}"' for c in cols)
+        placeholders = ", ".join(f"${i + 1}" for i in range(len(cols)))
+        params = [encoded[c] for c in cols]
+        if ignore:
+            sql = (
+                f'INSERT INTO "{self._table}" ({col_list}) VALUES ({placeholders}) '
+                "ON CONFLICT DO NOTHING"
+            )
+        else:
+            updates = ", ".join(
+                f'"{c}" = EXCLUDED."{c}"' for c in cols if c != self._pk
+            )
+            if updates:
+                sql = (
+                    f'INSERT INTO "{self._table}" ({col_list}) VALUES ({placeholders}) '
+                    f'ON CONFLICT ("{self._pk}") DO UPDATE SET {updates}'
+                )
+            else:
+                sql = (
+                    f'INSERT INTO "{self._table}" ({col_list}) VALUES ({placeholders}) '
+                    "ON CONFLICT DO NOTHING"
+                )
+        conn.execute(sql, params)
+
+    def _fetch_all(self, sql, params=None):
+        with self._connect() as conn:
+            col_names, rows, _ = conn.execute(sql, params)
+        out = []
+        for row in rows:
+            rec = {}
+            for name, val in zip(col_names, row):
+                rec[name] = (
+                    self._decode(name, val) if name in self._columns else val
+                )
+            out.append(rec)
+        return out
+
+    def _fetch_one(self, sql, params=None):
+        rows = self._fetch_all(sql, params)
+        return rows[0] if rows else None
+
+    def _encode_key(self, key):
+        try:
+            return self._encode(self._pk, key)
+        except (TypeError, ValueError):
+            raise KeyError(key) from None
+
+    def __getitem__(self, key):
+        row = self._fetch_one(
+            f'SELECT * FROM "{self._table}" WHERE "{self._pk}" = $1',
+            [self._encode_key(key)],
+        )
+        if row is None:
+            raise KeyError(key)
+        return row
+
+    def __setitem__(self, key, value):
+        with self._connect() as conn:
+            self._write_row(conn, key, dict(value))
+
+    def __delitem__(self, key):
+        with self._connect() as conn:
+            _, _, tag = conn.execute(
+                f'DELETE FROM "{self._table}" WHERE "{self._pk}" = $1',
+                [self._encode_key(key)],
+            )
+            affected = int(tag.rsplit(" ", 1)[-1]) if tag else 0
+            if affected == 0:
+                raise KeyError(key)
+
+    def __iter__(self):
+        rows = self._fetch_all(f'SELECT "{self._pk}" FROM "{self._table}"')
+        return iter([str(r[self._pk]) for r in rows])
+
+    def __len__(self):
+        rows = self._fetch_all(f'SELECT COUNT(*) AS n FROM "{self._table}"')
+        return int(rows[0]["n"])
+
+    def values(self):
+        return self._fetch_all(f'SELECT * FROM "{self._table}"')
+
+    def items(self):
+        rows = self._fetch_all(f'SELECT * FROM "{self._table}"')
+        return [(str(r[self._pk]), r) for r in rows]
+
+    def insert_auto(self, row):
+        """Atomically allocate an integer PK inside a single INSERT.
+
+        Returns the new key as a string. Concurrent inserts cannot reuse or
+        clobber the same id the way a read-max-then-insert sequence can.
+        """
+        non_pk = [c for c in self._columns if c != self._pk]
+        col_list = ", ".join(f'"{c}"' for c in [self._pk] + non_pk)
+        select_list = ", ".join(f"${i + 1}" for i in range(len(non_pk)))
+        params = [self._encode(c, row.get(c)) for c in non_pk]
+        sql = (
+            f'INSERT INTO "{self._table}" ({col_list}) '
+            f'SELECT COALESCE(MAX("{self._pk}"), 0) + 1, {select_list} '
+            f'FROM "{self._table}" RETURNING "{self._pk}"'
+        )
+        for _ in range(3):
+            try:
+                with self._connect() as conn:
+                    _, rows, _ = conn.execute(sql, params)
+                return str(rows[0][0])
+            except Exception as exc:
+                if getattr(exc, "code", "") == "23505":
+                    continue
+                raise
+        raise RuntimeError("Could not allocate a unique primary key")
+'''
+
+
 def _generate_synthetic_record(schema: SchemaDef, idx: int) -> Dict[str, Any]:
     row: Dict[str, Any] = {}
     for f in schema.fields:
@@ -695,15 +949,25 @@ def generate_fastapi_code(plan: APIPlan) -> str:
     seed_json = pprint.pformat(json.loads(json.dumps(records, default=str)), indent=4, sort_dicts=False)
 
     # Storage backend block
-    sqlite_imports = ""
+    storage_imports = ""
     if plan.db_backend == "sqlite":
-        sqlite_imports = "import contextlib\nimport re\nimport sqlite3\nfrom collections.abc import MutableMapping\n"
+        storage_imports = "import contextlib\nimport re\nimport sqlite3\nfrom collections.abc import MutableMapping\n"
         storage_block = "# --- Durable SQLite Data Store ---" + _SQLITE_STORAGE_CODE + f'''
 DATABASE_PATH = os.getenv("DATABASE_PATH", "data.db")
 
 INITIAL_RECORDS: List[Dict[str, Any]] = {seed_json}
 
 db = SQLiteStore("{schema.plural_name}", DATABASE_PATH, {_sqlite_columns_literal(schema)}, "{pk}")
+db.seed(INITIAL_RECORDS)
+db_{schema.plural_name} = db'''
+    elif plan.db_backend == "postgres":
+        storage_imports = "import contextlib\nimport re\nfrom collections.abc import MutableMapping\nfrom app.pgwire import PGConnection\n"
+        storage_block = "# --- Durable PostgreSQL Data Store ---" + _PG_STORAGE_CODE + f'''
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+
+INITIAL_RECORDS: List[Dict[str, Any]] = {seed_json}
+
+db = PostgresStore("{schema.plural_name}", {_sqlite_columns_literal(schema)}, "{pk}", DATABASE_URL)
 db.seed(INITIAL_RECORDS)
 db_{schema.plural_name} = db'''
     else:
@@ -801,7 +1065,7 @@ import os
 import time
 from typing import Any, Dict, List, Optional
 import uuid
-{sqlite_imports}
+{storage_imports}
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.encoders import jsonable_encoder
@@ -1044,7 +1308,7 @@ def get_{schema.resource_name}({pk}: str):
         if pk_field and pk_field.python_type == "int":
             id_gen_logic = """    int_keys = [int(k) for k in db.keys() if str(k).isdigit()]
     new_id = (max(int_keys) + 1) if int_keys else 1"""
-            if plan.db_backend == "sqlite":
+            if plan.db_backend in ("sqlite", "postgres"):
                 id_gen_logic = """    new_id = db.insert_auto(payload.model_dump())"""
         else:
             id_gen_logic = """    new_id = str(uuid.uuid4())"""
@@ -1151,6 +1415,10 @@ def delete_{schema.resource_name}({pk}: str):
             s_store_header = f"# --- Durable SQLite Store for {s_plural} ---"
             s_store_block = f'''db_{s_plural} = SQLiteStore("{s_plural}", DATABASE_PATH, {_sqlite_columns_literal(s)}, "{s_pk}")
 db_{s_plural}.seed(INITIAL_RECORDS_{s_plural.upper()})'''
+        elif plan.db_backend == "postgres":
+            s_store_header = f"# --- Durable PostgreSQL Store for {s_plural} ---"
+            s_store_block = f'''db_{s_plural} = PostgresStore("{s_plural}", {_sqlite_columns_literal(s)}, "{s_pk}", DATABASE_URL)
+db_{s_plural}.seed(INITIAL_RECORDS_{s_plural.upper()})'''
         else:
             s_store_header = f"# --- In-Memory Database for {s_plural} ---"
             s_store_block = f'''db_{s_plural}: Dict[str, Dict[str, Any]] = {{}}
@@ -1163,7 +1431,7 @@ for row in INITIAL_RECORDS_{s_plural.upper()}:
         if s_pk_field and s_pk_field.python_type == "int":
             s_id_gen = f"""    int_keys = [int(k) for k in db_{s_plural}.keys() if str(k).isdigit()]
     new_id = (max(int_keys) + 1) if int_keys else 1"""
-            if plan.db_backend == "sqlite":
+            if plan.db_backend in ("sqlite", "postgres"):
                 s_id_gen = f"""    new_id = db_{s_plural}.insert_auto(payload.model_dump())"""
         else:
             s_id_gen = """    new_id = str(uuid.uuid4())"""
@@ -1444,14 +1712,22 @@ def test_invalid_api_key_rejected():
         auth_header = "{}"
         auth_tests = ""
 
-    sqlite_tests = ""
-    if getattr(plan, "db_backend", "memory") == "sqlite":
-        sqlite_tests = '''
+    backend_tests = ""
+    db_backend = getattr(plan, "db_backend", "memory")
+    if db_backend == "sqlite":
+        backend_tests = '''
 
 def test_sqlite_backend_persists_records():
     from app.main import DATABASE_PATH, db, SQLiteStore
     assert isinstance(db, SQLiteStore)
     assert os.path.exists(DATABASE_PATH)
+'''
+    elif db_backend == "postgres":
+        backend_tests = '''
+
+def test_postgres_backend_uses_pgwire_store():
+    from app.main import db, PostgresStore
+    assert isinstance(db, PostgresStore)
 '''
 
     return f'''"""
@@ -1507,7 +1783,7 @@ def test_not_found():
     assert "type" in problem
     assert "title" in problem
     assert "instance" in problem
-{auth_tests}{sqlite_tests}'''
+{auth_tests}{backend_tests}'''
 
 
 def generate_contract_tests(plan: APIPlan) -> str:
@@ -1854,10 +2130,14 @@ distinct values tracked during inference).
 
 
 def generate_dockerfile(db_backend: str = "memory") -> str:
-    sqlite_env = ""
+    backend_env = ""
     if db_backend == "sqlite":
-        sqlite_env = """RUN mkdir -p /data && chown appuser:appuser /data
+        backend_env = """RUN mkdir -p /data && chown appuser:appuser /data
 ENV DATABASE_PATH=/data/data.db
+"""
+    elif db_backend == "postgres":
+        backend_env = """# Set DATABASE_URL (postgresql://user:pass@host:5432/db) at runtime
+ENV DATABASE_URL=
 """
     return f"""# Lightweight Python container for Google Cloud Run
 FROM python:3.12-slim
@@ -1873,7 +2153,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 RUN useradd --create-home --uid 10001 appuser
 COPY --chown=appuser:appuser app ./app
-{sqlite_env}USER appuser
+{backend_env}USER appuser
 
 # Cloud Run injects PORT (defaults to 8080)
 EXPOSE 8080
@@ -1896,9 +2176,48 @@ httpx>=0.27.0
 """
 
 
-def generate_terraform(service_name: str, auth_enabled: bool) -> str:
+def generate_terraform(service_name: str, auth_enabled: bool, db_backend: str = "memory") -> str:
     secret_block = ""
     env_block = ""
+    db_secret_block = ""
+    db_env_block = ""
+    if db_backend == "postgres":
+        db_secret_block = f"""
+variable "database_url" {{
+  type        = string
+  sensitive   = true
+  description = "PostgreSQL connection string (postgresql://user:pass@host:5432/db)"
+}}
+
+resource "google_secret_manager_secret" "database_url" {{
+  secret_id = "{service_name}-database-url"
+  replication {{
+    auto {{}}
+  }}
+}}
+
+resource "google_secret_manager_secret_version" "database_url_val" {{
+  secret      = google_secret_manager_secret.database_url.id
+  secret_data = var.database_url
+}}
+
+resource "google_secret_manager_secret_iam_member" "database_url_secret_access" {{
+  secret_id = google_secret_manager_secret.database_url.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${{data.google_project.project.number}}-compute@developer.gserviceaccount.com"
+}}
+"""
+        db_env_block = """
+      env {
+        name = "DATABASE_URL"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.database_url.secret_id
+            version = "latest"
+          }
+        }
+      }
+"""
     if auth_enabled:
         secret_block = f"""
 variable "api_key" {{
@@ -1971,7 +2290,7 @@ provider "google" {{
   project = var.project_id
   region  = var.region
 }}
-{secret_block}
+{secret_block}{db_secret_block}
 # Cloud Run Service (v2)
 resource "google_cloud_run_v2_service" "{service_name}" {{
   name     = "{service_name}"
@@ -2001,7 +2320,7 @@ resource "google_cloud_run_v2_service" "{service_name}" {{
           port = 8080
         }}
       }}
-{env_block}
+{env_block}{db_env_block}
     }}
   }}
 }}
@@ -2031,8 +2350,11 @@ def generate_readme(plan: APIPlan) -> str:
         auth_doc = "\n- **Authentication**: `X-API-Key` required on all resource endpoints. Keys carry scopes: `read` covers GET endpoints, `write` covers POST/PATCH/DELETE. Configure `API_KEYS` as JSON (`{\"k1\": \"read,write\", \"k2\": \"read\"}`), or set `API_KEY` for a single full-access key; requests are rejected (503) until either is set."
         auth_curl = ' -H "X-API-Key: $API_KEY"'
     storage_doc = ""
-    if getattr(plan, "db_backend", "memory") == "sqlite":
+    db_backend = getattr(plan, "db_backend", "memory")
+    if db_backend == "sqlite":
         storage_doc = "\n- **Storage**: Durable SQLite persistence (stdlib `sqlite3`); set `DATABASE_PATH` to override the default `./data.db` location. Note: Cloud Run's filesystem is ephemeral — use this backend for local and persistent-volume deployments."
+    elif db_backend == "postgres":
+        storage_doc = "\n- **Storage**: Durable PostgreSQL persistence via a vendored stdlib wire client (`app/pgwire.py`, zero dependencies); set `DATABASE_URL` to a `postgresql://` connection string. Connects per operation, so size Cloud Run concurrency accordingly."
 
     return f"""# {plan.title}
 
@@ -2137,6 +2459,12 @@ def generate_project(plan: APIPlan, output_dir: Path) -> Dict[str, str]:
     init_py.touch()
     generated_files["app/__init__.py"] = str(init_py)
 
+    if getattr(plan, "db_backend", "memory") == "postgres":
+        pgwire_src = Path(__file__).with_name("pgwire.py").read_text(encoding="utf-8")
+        pgwire_path = app_dir / "pgwire.py"
+        pgwire_path.write_text(pgwire_src, encoding="utf-8")
+        generated_files["app/pgwire.py"] = str(pgwire_path)
+
     # 3. Pytest suite (tests/test_api.py)
     test_code = generate_tests(plan)
     test_py_path = tests_dir / "test_api.py"
@@ -2175,7 +2503,9 @@ def generate_project(plan: APIPlan, output_dir: Path) -> Dict[str, str]:
 
     # 6. Terraform
     service_name = f"{plan.schema.resource_name.lower()}-api"
-    tf_code = generate_terraform(service_name, plan.auth_enabled)
+    tf_code = generate_terraform(
+        service_name, plan.auth_enabled, getattr(plan, "db_backend", "memory")
+    )
     tf_path = tf_dir / "main.tf"
     with open(tf_path, "w", encoding="utf-8") as f:
         f.write(tf_code)

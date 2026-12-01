@@ -263,7 +263,7 @@ class TestSQLiteStorage(unittest.TestCase):
 
     def test_invalid_backend_rejected(self):
         with self.assertRaises(ValueError):
-            create_api_plan(self.schema, db_backend="postgres")
+            create_api_plan(self.schema, db_backend="oracle")
 
 
 if __name__ == "__main__":

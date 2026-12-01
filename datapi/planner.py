@@ -48,8 +48,11 @@ def create_api_plan(
     additional_schemas: Optional[List[SchemaDef]] = None,
     db_backend: str = "memory",
 ) -> APIPlan:
-    if db_backend not in ("memory", "sqlite"):
-        raise ValueError(f"Unsupported db_backend '{db_backend}'. Expected 'memory' or 'sqlite'.")
+    if db_backend not in ("memory", "sqlite", "postgres"):
+        raise ValueError(
+            f"Unsupported db_backend '{db_backend}'. "
+            "Expected 'memory', 'sqlite', or 'postgres'."
+        )
     if isinstance(schema, list):
         if not schema:
             raise ValueError("Schema list cannot be empty")

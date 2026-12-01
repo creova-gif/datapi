@@ -10,6 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **PostgreSQL storage backend (`--db postgres`)**: generated services can
+  now persist to PostgreSQL instead of memory or SQLite. `datapi generate`
+  vendors a zero-dependency stdlib wire client (`app/pgwire.py`, extended
+  query protocol with bind parameters) and emits a dict-compatible
+  `PostgresStore` mirroring the SQLite backend — seeded persistence,
+  seed-once marker, atomic int-PK allocation via `INSERT ... SELECT
+  MAX(pk)+1 ... RETURNING`, JSON-prefix encoding, and `ON CONFLICT`
+  upserts. Configured via `DATABASE_URL`; Terraform emits a sensitive
+  `database_url` variable wired to a Secret Manager env var. Works for
+  single- and multi-resource projects.
 - **`datapi docs` command**: emits a standalone static API reference
   (`docs/api-reference.html`) directly from a dataset or directory — the
   same branded document generated projects ship — without running full

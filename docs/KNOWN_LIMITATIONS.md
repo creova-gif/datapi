@@ -35,6 +35,11 @@ PRODUCT_ROADMAP.md.
   sharing; use `--db sqlite` for durability.
 - **sqlite backend on Cloud Run is ephemeral** (container fs); fine for
   stateful hosts/PVs, wrong for serverless state.
+- **postgres backend opens a fresh connection per operation** (no pool)
+  via the vendored stdlib wire client — fine for low/moderate traffic;
+  put PgBouncer or a pooling proxy in front for high concurrency. It
+  speaks cleartext or `sslmode=require` only (no client-cert auth), and
+  `DATABASE_URL` must be set or the app refuses to start.
 - **Single-tenant** — no row-level tenancy in generated code.
 - **Seed data embeds up to ~5 real dataset rows** in generated source — treat
   output as containing sample data before publishing it.

@@ -7,13 +7,17 @@ when the server refuses. Unix-socket hosts (host starting with '/') are
 supported by connecting to `<host>/.s.PGSQL.<port>`.
 """
 
+import getpass
 import hashlib
 import hmac
+import json
 import os
 import socket
 import ssl
 import struct
-from typing import List, Optional, Tuple
+from datetime import date, datetime
+from typing import Any, List, Optional, Tuple
+from urllib.parse import parse_qs, unquote, urlparse
 
 
 class PGError(ValueError):
@@ -274,6 +278,124 @@ class PGConnection:
             elif msg_type == b"Z":
                 return columns, rows
             # Ignore other message types.
+
+    @classmethod
+    def from_uri(cls, uri: str, connect_timeout: int = 10) -> "PGConnection":
+        """Builds a connection from a postgresql:// URI.
+
+        Supports user/password/host/port/database path components, a
+        percent-encoded Unix socket directory as host, and the query
+        parameters `host`, `port`, `user`, `password`, `dbname`, `sslmode`.
+        """
+        u = urlparse(uri)
+        if u.scheme.lower() not in ("postgresql", "postgres"):
+            raise PGError(f"Not a PostgreSQL URI: {uri}")
+        query = parse_qs(u.query)
+        host = unquote(u.hostname or "") or query.get("host", [""])[0]
+        try:
+            port = u.port or int(query.get("port", ["5432"])[0])
+        except ValueError:
+            raise PGError(f"Invalid port in PostgreSQL URI: {uri}") from None
+        user = unquote(u.username or "") or query.get("user", [""])[0] or getpass.getuser()
+        password = unquote(u.password or "") or query.get("password", [""])[0]
+        database = u.path.lstrip("/") or query.get("dbname", [""])[0]
+        sslmode = query.get("sslmode", ["prefer"])[0]
+        if sslmode not in ("prefer", "require", "disable"):
+            sslmode = "prefer"
+        return cls(
+            host=host,
+            port=port,
+            user=user,
+            password=password,
+            database=database,
+            sslmode=sslmode,
+            connect_timeout=connect_timeout,
+        )
+
+    def _encode_param(self, value: Any) -> Optional[bytes]:
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            return b"true" if value else b"false"
+        if isinstance(value, (dict, list)):
+            return json.dumps(value, default=str).encode("utf-8")
+        if isinstance(value, (datetime, date)):
+            return value.isoformat().encode("utf-8")
+        if isinstance(value, (int, float)):
+            return str(value).encode("utf-8")
+        return str(value).encode("utf-8")
+
+    def execute(
+        self, sql: str, params: Optional[List[Any]] = None
+    ) -> Tuple[List[str], List[List[Optional[str]]], str]:
+        """Extended query protocol with bind parameters (text format).
+
+        Returns (column_names, rows of text/None, command tag). The tag is
+        the full CommandComplete payload, e.g. "SELECT 3", "INSERT 0 1",
+        "DELETE 2" — the trailing integer is the affected row count.
+        """
+        assert self.sock is not None
+        params = list(params or [])
+
+        # Parse: unnamed statement, server infers parameter types.
+        payload = b"\x00" + sql.encode("utf-8") + b"\x00" + struct.pack("!h", 0)
+        _send_frame(self.sock, b"P", payload)
+
+        # Bind: unnamed portal, all parameters and results in text format.
+        encoded = [self._encode_param(p) for p in params]
+        bind = b"\x00\x00" + struct.pack("!h", 0) + struct.pack("!h", len(encoded))
+        for value in encoded:
+            if value is None:
+                bind += struct.pack("!i", -1)
+            else:
+                bind += struct.pack("!i", len(value)) + value
+        bind += struct.pack("!h", 0)
+        _send_frame(self.sock, b"B", bind)
+
+        # Describe the statement so SELECTs return a RowDescription.
+        _send_frame(self.sock, b"D", b"S\x00")
+
+        # Execute unnamed portal, then Sync to flush and get ReadyForQuery.
+        _send_frame(self.sock, b"E", b"\x00" + struct.pack("!i", 0))
+        _send_frame(self.sock, b"S", b"")
+
+        columns: List[str] = []
+        rows: List[List[Optional[str]]] = []
+        tag = ""
+        while True:
+            msg_type, payload = _recv_message(self.sock)
+            if msg_type in (b"1", b"2", b"3", b"s", b"t", b"n"):
+                continue
+            if msg_type == b"T":
+                nfields = struct.unpack("!h", payload[:2])[0]
+                pos = 2
+                for _ in range(nfields):
+                    end = payload.index(b"\x00", pos)
+                    columns.append(payload[pos:end].decode("utf-8", errors="replace"))
+                    pos = end + 1 + 18
+            elif msg_type == b"D":
+                ncols = struct.unpack("!h", payload[:2])[0]
+                pos = 2
+                row: List[Optional[str]] = []
+                for _ in range(ncols):
+                    length = struct.unpack("!i", payload[pos : pos + 4])[0]
+                    pos += 4
+                    if length == -1:
+                        row.append(None)
+                    else:
+                        row.append(
+                            payload[pos : pos + length].decode("utf-8", errors="replace")
+                        )
+                        pos += length
+                rows.append(row)
+            elif msg_type == b"C":
+                tag = payload.split(b"\x00", 1)[0].decode("ascii", errors="replace")
+            elif msg_type == b"E":
+                raise _parse_error(payload)
+            elif msg_type in (b"N", b"S", b"K", b"I", b"n"):
+                continue
+            elif msg_type == b"Z":
+                return columns, rows, tag
 
     def close(self) -> None:
         if self.sock is not None:
