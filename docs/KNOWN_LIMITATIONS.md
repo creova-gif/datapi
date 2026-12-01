@@ -23,6 +23,13 @@ PRODUCT_ROADMAP.md.
   catalogs — they assume a standard catalog layout, sample ≤1000
   rows/table, and do not support prepared-statement parameters,
   multi-host URIs, or caching_sha2_password full RSA exchange.
+- **OpenAPI import covers CRUD resources only:** `generate --openapi`
+  derives one resource per path item and emits the standard Datapi CRUD
+  surface — custom operations, webhooks, auth schemes, and non-JSON media
+  types in the source spec are not reproduced. Write-operation schemas are
+  preferred for fields; the identifier is carried over from read models
+  when the write model omits it. YAML specs need optional PyYAML (`.json`
+  needs nothing extra).
 
 ## Generated services
 

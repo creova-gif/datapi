@@ -25,6 +25,7 @@ from datapi.infer import (
     is_postgres_uri,
     resolve_db_uri,
 )
+from datapi.openapi_import import schemas_from_openapi_file
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project, generate_openapi_spec, generate_api_docs_html
 from datapi.diff import SchemaDiff, diff_files
@@ -125,7 +126,70 @@ def cmd_inspect(args: argparse.Namespace) -> None:
     print(f"\nSample records ingested: {len(schema.sample_records)}")
 
 
+def _print_plan_and_generate(plan, out_dir: Path) -> None:
+    print("   [2/3] API Plan formulated:")
+    for s in plan.all_schemas:
+        print(f"         - Resource '{s.resource_name}': GET /{s.plural_name}, GET /{s.plural_name}/{{id}}", end="")
+        if plan.allow_create:
+            print(f", POST /{s.plural_name}", end="")
+        if plan.allow_update:
+            print(f", PATCH /{s.plural_name}/{{id}}", end="")
+        if plan.allow_delete:
+            print(f", DELETE /{s.plural_name}/{{id}}", end="")
+        print()
+    if plan.filter_fields:
+        print(f"         - Filters: {', '.join(plan.filter_fields)}")
+    if plan.auth_enabled:
+        print("         - Security: API Key (X-API-Key) enabled")
+    if plan.mock_count > 0:
+        print(f"         - Mock Synthesis: {plan.mock_count} records")
+    if plan.db_backend == "sqlite":
+        print("         - Storage: SQLite (durable, DATABASE_PATH)")
+    elif plan.db_backend == "postgres":
+        print("         - Storage: PostgreSQL (durable, DATABASE_URL)")
+
+    print(f"   [3/3] Emitting artifacts to '{out_dir}'...")
+    generated = generate_project(plan, out_dir)
+    for rel, abs_path in generated.items():
+        print(f"         + {rel}")
+
+    print("\n✅ Success! API generation complete.")
+    print("\nTo run locally:")
+    print(f"  cd {out_dir}")
+    print("  pip install -r requirements-dev.txt")
+    print("  pytest tests/")
+    print("  uvicorn app.main:app --reload\n")
+
+
 def cmd_generate(args: argparse.Namespace) -> None:
+    openapi_arg = getattr(args, "openapi", None)
+    if openapi_arg:
+        spec_path = Path(openapi_arg)
+        out_dir = Path(args.out) if args.out else Path(f"./generated_{spec_path.stem}_api")
+        print(f"\n🚀 Datapi: Generating API from OpenAPI spec '{spec_path}'...")
+        try:
+            schemas = schemas_from_openapi_file(spec_path)
+        except (OSError, ValueError) as exc:
+            print(f"❌ Error: {exc}")
+            sys.exit(1)
+        if not schemas:
+            print("❌ Error: No resources could be derived from the OpenAPI spec.")
+            sys.exit(1)
+        print(f"   [1/3] Derived {len(schemas)} resources from OpenAPI spec '{spec_path}'.")
+        plan = create_api_plan(
+            schemas,
+            intent=args.intent,
+            auth_enabled=bool(args.auth) if hasattr(args, "auth") else None,
+            mock_count=args.mock if hasattr(args, "mock") else 0,
+            db_backend=args.db if hasattr(args, "db") else "memory",
+        )
+        _print_plan_and_generate(plan, out_dir)
+        return
+
+    if not args.data:
+        print("❌ Error: --data or --openapi is required.")
+        sys.exit(1)
+
     data_path = _resolve_input(args.data)
     out_dir = Path(args.out) if args.out else Path(f"./generated_{data_path.stem}_api")
 
@@ -163,38 +227,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
             db_backend=args.db if hasattr(args, "db") else "memory",
         )
 
-    print("   [2/3] API Plan formulated:")
-    for s in plan.all_schemas:
-        print(f"         - Resource '{s.resource_name}': GET /{s.plural_name}, GET /{s.plural_name}/{{id}}", end="")
-        if plan.allow_create:
-            print(f", POST /{s.plural_name}", end="")
-        if plan.allow_update:
-            print(f", PATCH /{s.plural_name}/{{id}}", end="")
-        if plan.allow_delete:
-            print(f", DELETE /{s.plural_name}/{{id}}", end="")
-        print()
-    if plan.filter_fields:
-        print(f"         - Filters: {', '.join(plan.filter_fields)}")
-    if plan.auth_enabled:
-        print("         - Security: API Key (X-API-Key) enabled")
-    if plan.mock_count > 0:
-        print(f"         - Mock Synthesis: {plan.mock_count} records")
-    if plan.db_backend == "sqlite":
-        print("         - Storage: SQLite (durable, DATABASE_PATH)")
-    elif plan.db_backend == "postgres":
-        print("         - Storage: PostgreSQL (durable, DATABASE_URL)")
-
-    print(f"   [3/3] Emitting artifacts to '{out_dir}'...")
-    generated = generate_project(plan, out_dir)
-    for rel, abs_path in generated.items():
-        print(f"         + {rel}")
-
-    print("\n✅ Success! API generation complete.")
-    print("\nTo run locally:")
-    print(f"  cd {out_dir}")
-    print("  pip install -r requirements-dev.txt")
-    print("  pytest tests/")
-    print("  uvicorn app.main:app --reload\n")
+    _print_plan_and_generate(plan, out_dir)
 
 
 def cmd_docs(args: argparse.Namespace) -> None:
@@ -453,7 +486,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Generate
     gen_parser = subparsers.add_parser("generate", help="Generate full OpenAPI spec, FastAPI app, and Terraform")
-    gen_parser.add_argument("--data", "-d", required=True, help="Path to input file (.csv, .json, .sqlite)")
+    gen_parser.add_argument("--data", "-d", help="Path to input file (.csv, .json, .sqlite, .db, directory, or DB URI)")
+    gen_parser.add_argument(
+        "--openapi",
+        help="Path to an OpenAPI 3.x spec (.json/.yaml/.yml) — derives resources and generates a CRUD service mirroring it",
+    )
     gen_parser.add_argument("--name", "-n", help="Override resource name")
     gen_parser.add_argument("--intent", "-i", help="Natural language intent (e.g. 'read-only', 'allow search and filtering')")
     gen_parser.add_argument(

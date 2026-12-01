@@ -325,6 +325,7 @@ python3 -m unittest discover -s tests -v
 - [x] Semantic schema drift analyzer (`datapi diff`) & AST-validated consumer code patcher (`datapi patch`)
 - [x] Secret-hardened Google Cloud Run (`terraform/main.tf`), AWS App Runner (`terraform/aws_apprunner.tf`), and Fly.io (`fly.toml`) deployment bundles
 - [x] Local interactive browser Studio (`datapi studio`)
+- [x] OpenAPI-import mode: `datapi generate --openapi spec.json` derives CRUD resources from an OpenAPI 3.x spec (JSON native, YAML via optional PyYAML)
 
 ### Known Limitations & Planned Next
 - [x] **Managed Database URIs:** Generated services persist via in-memory dict, local SQLite (`--db sqlite`, `DATABASE_PATH`), or PostgreSQL (`--db postgres`, `DATABASE_URL` via a vendored stdlib wire client); adapters for other managed engines are planned.

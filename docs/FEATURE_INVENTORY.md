@@ -8,7 +8,7 @@ commit `b8f1bbc`). Status legend: ✅ shipped and tested · 🟡 scaffold/partia
 | Command | Status | Notes |
 |---|---|---|
 | `inspect` | ✅ | Infers schema from a file or `--schema-dir` directory; prints JSON/ANSI. |
-| `generate` | ✅ | Full project: OpenAPI 3.1, FastAPI app, pytest suite, Dockerfile, Terraform, README. Flags: `--data`, `--schema-dir`, `--out`, `--mock`, `--auth [api-key]`, `--db {memory,sqlite,postgres}`, `--intent`, `--name`. |
+| `generate` | ✅ | Full project: OpenAPI 3.1, FastAPI app, pytest suite, Dockerfile, Terraform, README. Flags: `--data`, `--openapi` (spec → CRUD service), `--schema-dir`, `--out`, `--mock`, `--auth [api-key]`, `--db {memory,sqlite,postgres}`, `--intent`, `--name`. |
 | `diff` | ✅ | Detects schema drift between two datasets/specs; flags breaking changes. |
 | `patch` | ✅ | AST-patches consumer `.ts`/`.py` code when schemas drift (`-a`/`-b` schema pair). |
 | `studio` | ✅ | Single-file local browser Studio: schema preview, request simulator, version diff vs previous generation, ZIP export. |
@@ -55,4 +55,5 @@ commit `b8f1bbc`). Status legend: ✅ shipped and tested · 🟡 scaffold/partia
 | In-browser runtime (Pyodide WASM) | ⬜ | Phase 3. |
 | Scoped API keys (`API_KEYS` JSON map, read/write scopes) | ✅ | `API_KEY` legacy var grants both scopes; unknown key → 401, missing scope → 403. |
 | Contract testing vs OpenAPI | ✅ | Generated `tests/test_contract.py` asserts spec-declared routes, response envelopes, RFC-7807 problem+json errors, and hostile inputs. |
+| OpenAPI-import mode | ✅ | `datapi generate --openapi spec.{json,yaml}` derives resources from path items + `components/schemas` `$ref`s (`datapi/openapi_import.py`), maps types/formats/enums/required, prefers write-operation schemas, carries PK fields across read/write splits, infers FKs; feeds the standard generation pipeline. YAML needs optional PyYAML; custom non-CRUD operations are not reproduced. |
 | Hosted multi-tenant platform | 🟡 | Design doc + `serve` scaffold only. |
