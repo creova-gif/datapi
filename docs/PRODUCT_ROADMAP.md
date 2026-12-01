@@ -23,7 +23,7 @@ decision recorded in `docs/designs/apigen-schema-to-api-wedge.md`.
 
 ### M2 — Depth
 - [ ] Live DB introspection (`--db-uri` PostgreSQL/MySQL).
-- [ ] Studio: generated-code review pane + version diff view.
+- [x] Studio: generated-code review pane + version diff view.
 - [x] `datapi heal` orchestration command (diff→patch loop, still human-gated).
 - [x] Generated data-quality/validation rules from inferred constraints.
 

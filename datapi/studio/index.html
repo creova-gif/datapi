@@ -167,6 +167,29 @@
     .pulse-agent {
       animation: pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
     }
+
+    /* Version diff rows */
+    .diff-row {
+      display: block;
+      min-height: 1.5em;
+    }
+    .diff-row .diff-sign {
+      display: inline-block;
+      width: 1.4em;
+      user-select: none;
+      opacity: 0.65;
+    }
+    .diff-add {
+      background: rgba(61, 220, 151, 0.12);
+      color: #3DDC97;
+    }
+    .diff-del {
+      background: rgba(255, 92, 92, 0.12);
+      color: #FF9C9C;
+    }
+    .diff-same .diff-sign {
+      color: #8A94A8;
+    }
   </style>
 </head>
 <body class="h-full bg-[#060A15] text-[#E9EDF5] font-sans flex flex-col overflow-hidden select-none bg-dots">
@@ -413,10 +436,17 @@
       <div role="region" aria-label="Code editor surface" class="flex-1 flex flex-col overflow-hidden bg-[#0A0F1E]">
         <div class="h-9 bg-[#0E1528] border-b border-[#1E2A45] flex items-center justify-between px-2 shrink-0">
           <div id="editor-tabs" class="flex items-center h-full overflow-x-auto gap-0.5"></div>
-          <button id="btn-copy-code" class="px-2 py-1 rounded-md text-xs font-mono text-[#93A0B8] hover:text-white hover:bg-[#111A30] transition flex items-center gap-1.5">
+          <div class="flex items-center gap-2 shrink-0">
+            <span id="diff-stats" class="text-[10px] font-mono text-[#8A94A8]"></span>
+            <button id="btn-diff-toggle" type="button" aria-pressed="false" title="Compare generated files with the previous generation" class="px-2 py-1 rounded-md text-xs font-mono text-[#93A0B8] hover:text-white hover:bg-[#111A30] transition flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0-4-4m4 4-4 4m-8-4H4m0 0 4-4m-4 4 4 4"/></svg>
+              <span>Diff</span>
+            </button>
+            <button id="btn-copy-code" class="px-2 py-1 rounded-md text-xs font-mono text-[#93A0B8] hover:text-white hover:bg-[#111A30] transition flex items-center gap-1.5">
             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
             <span id="copy-status-text">Copy</span>
-          </button>
+            </button>
+          </div>
         </div>
         <div class="h-6 bg-[#0A0F1E] border-b border-[#1E2A45]/50 px-4 flex items-center text-[11px] text-[#8A94A8] font-mono gap-1.5 shrink-0">
           <span>workspace</span><span>&rsaquo;</span><span id="ec-path-folder" class="text-[#93A0B8]">app</span><span>&rsaquo;</span><span id="ec-path-filename" class="text-white">main.py</span><span id="ec-path-symbol" class="text-[#3DDC97] hidden"></span>
@@ -1426,6 +1456,8 @@ tx_905,acc_15,4.20,USD,Vercel,completed,2024-03-15T12:20:00Z`
       simulatedDb: {},
       allRecords: [],
       files: {},
+      prevFiles: {},
+      diffMode: false,
       datasetFilename: 'customers.csv',
       parseLatency: '0.8'
     };
@@ -2412,17 +2444,99 @@ Interactive OpenAPI Docs: \`http://127.0.0.1:8000/docs\`
     // -------------------------------------------------------------------------
     // Render Workbench
     // -------------------------------------------------------------------------
-    function renderEditor() {
-      const content = state.files[state.activeFile] || '# File empty';
-      editorCode.textContent = content;
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
 
-      // Update Line Numbers Gutter
-      const lineCount = content.split('\n').length;
-      let gutterHtml = '';
-      for (let i = 1; i <= lineCount; i++) {
-        gutterHtml += `<div>${i}</div>`;
+    // Line-based LCS diff. Returns ops: {type: 'same'|'add'|'del', text}.
+    // Falls back to delete-all/add-all when the DP matrix would be too large.
+    function diffLines(oldText, newText) {
+      const a = (oldText || '').split('\n');
+      const b = (newText || '').split('\n');
+      const n = a.length;
+      const m = b.length;
+      if (n * m > 2000000) {
+        return a.map(t => ({ type: 'del', text: t }))
+          .concat(b.map(t => ({ type: 'add', text: t })));
       }
-      gutterLines.innerHTML = gutterHtml;
+      const w = m + 1;
+      const dp = new Int32Array((n + 1) * w);
+      for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+          dp[i * w + j] = a[i] === b[j]
+            ? dp[(i + 1) * w + j + 1] + 1
+            : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+        }
+      }
+      const ops = [];
+      let i = 0;
+      let j = 0;
+      while (i < n && j < m) {
+        if (a[i] === b[j]) {
+          ops.push({ type: 'same', text: a[i] });
+          i++; j++;
+        } else if (dp[(i + 1) * w + j] >= dp[i * w + j + 1]) {
+          ops.push({ type: 'del', text: a[i] });
+          i++;
+        } else {
+          ops.push({ type: 'add', text: b[j] });
+          j++;
+        }
+      }
+      while (i < n) ops.push({ type: 'del', text: a[i++] });
+      while (j < m) ops.push({ type: 'add', text: b[j++] });
+      return ops;
+    }
+
+    function renderDiffIntoEditor() {
+      const currentText = state.files[state.activeFile];
+      const prevText = state.prevFiles[state.activeFile];
+      const ops = diffLines(prevText, currentText);
+      const adds = ops.filter(o => o.type === 'add').length;
+      const dels = ops.filter(o => o.type === 'del').length;
+
+      const diffStats = document.getElementById('diff-stats');
+      if (diffStats) diffStats.textContent = `+${adds} -${dels}`;
+
+      const signFor = { same: ' ', add: '+', del: '-' };
+      editorCode.innerHTML = ops.map(o =>
+        `<span class="diff-row diff-${o.type}"><span class="diff-sign">${signFor[o.type]}</span>${escapeHtml(o.text)}</span>`
+      ).join('') || '<span class="diff-row diff-same">(empty file)</span>';
+
+      gutterLines.innerHTML = ops.map((_, idx) => `<div>${idx + 1}</div>`).join('');
+    }
+
+    function hasDiffBaseline() {
+      return !!(state.prevFiles && Object.keys(state.prevFiles).length);
+    }
+
+    function updateDiffToggleState() {
+      const btn = document.getElementById('btn-diff-toggle');
+      if (!btn) return;
+      const active = state.diffMode && hasDiffBaseline();
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.classList.toggle('text-[#3DDC97]', active);
+      btn.classList.toggle('text-[#93A0B8]', !active);
+    }
+
+    function renderEditor() {
+      updateDiffToggleState();
+      const content = state.files[state.activeFile] || '# File empty';
+      if (state.diffMode && hasDiffBaseline()) {
+        renderDiffIntoEditor();
+      } else {
+        const diffStats = document.getElementById('diff-stats');
+        if (diffStats) diffStats.textContent = state.diffMode ? 'no baseline' : '';
+        editorCode.textContent = content;
+
+        // Update Line Numbers Gutter
+        const lineCount = content.split('\n').length;
+        let gutterHtml = '';
+        for (let i = 1; i <= lineCount; i++) {
+          gutterHtml += `<div>${i}</div>`;
+        }
+        gutterLines.innerHTML = gutterHtml;
+      }
 
       // Update Breadcrumbs
       const parts = state.activeFile.split('/');
@@ -2496,6 +2610,11 @@ Interactive OpenAPI Docs: \`http://127.0.0.1:8000/docs\`
       const plural = state.resourceName.endsWith('s') ? state.resourceName : state.resourceName + 's';
       simUrl.value = `/${plural}?cursor=eyJpZCI6NX0=&limit=5`;
       simDbCount.textContent = `${state.allRecords.length} records in memory`;
+
+      // Snapshot the previous generation so the Diff view can compare.
+      if (state.files && Object.keys(state.files).length) {
+        state.prevFiles = { ...state.files };
+      }
 
       // Generate all files and merge custom files
       state.files = {
@@ -3025,6 +3144,17 @@ Interactive OpenAPI Docs: \`http://127.0.0.1:8000/docs\`
     }
 
     btnSimSend.addEventListener('click', executeSimulation);
+
+    // Diff toggle: compare the active file against the previous generation
+    document.getElementById('btn-diff-toggle').addEventListener('click', () => {
+      if (!hasDiffBaseline()) {
+        const diffStats = document.getElementById('diff-stats');
+        if (diffStats) diffStats.textContent = 'regenerate to compare';
+        return;
+      }
+      state.diffMode = !state.diffMode;
+      renderEditor();
+    });
 
     // Copy Code Button
     document.getElementById('btn-copy-code').addEventListener('click', () => {

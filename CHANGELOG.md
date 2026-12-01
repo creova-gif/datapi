@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   completeness over ingested rows, PK/enum/filter flags, examples, FK
   relationships, and null-rate warnings. Inference now carries
   `row_count`/`non_null_count` stats (`FieldDef`, `SchemaDef`).
+- **Studio version diff**: the code editor gains a Diff toggle that
+  renders a line-level comparison of the active generated file against
+  the previous generation, with `+adds`/`-dels` stats in the toolbar.
+  Regenerating (new dataset, resource name, or auth flags) snapshots the
+  prior workspace automatically; a "regenerate to compare" hint appears
+  until a baseline exists.
 
 ## [0.2.0] - 2026-11-30
 
