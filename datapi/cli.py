@@ -13,7 +13,14 @@ import webbrowser
 from pathlib import Path
 
 from datapi import __version__
-from datapi.infer import SchemaDef, FieldDef, infer_from_file, infer_from_directory
+from datapi.infer import (
+    SchemaDef,
+    FieldDef,
+    infer_from_file,
+    infer_from_directory,
+    introspect_sqlite,
+    resolve_db_uri,
+)
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project, generate_openapi_spec, generate_api_docs_html
 from datapi.diff import SchemaDiff, diff_files
@@ -27,14 +34,43 @@ from datapi.deployer import (
 from datapi.serve import serve
 
 
+def _is_sqlite_source(raw_arg: str, resolved: Path) -> bool:
+    return raw_arg.lower().startswith("sqlite:") or resolved.suffix.lower() in (
+        ".sqlite",
+        ".sqlite3",
+        ".db",
+    )
+
+
+def _resolve_input(raw_arg: str) -> Path:
+    try:
+        return resolve_db_uri(raw_arg)
+    except ValueError as exc:
+        print(f"❌ Error: {exc}")
+        sys.exit(1)
+
+
+def _load_collection(data_path: Path) -> list:
+    try:
+        return (
+            infer_from_directory(data_path)
+            if data_path.is_dir()
+            else introspect_sqlite(data_path)
+        )
+    except (OSError, ValueError) as exc:
+        print(f"❌ Error: {exc}")
+        sys.exit(1)
+
+
 def cmd_inspect(args: argparse.Namespace) -> None:
-    data_path = Path(args.data)
-    if data_path.is_dir():
-        schemas = infer_from_directory(data_path)
+    data_path = _resolve_input(args.data)
+    if data_path.is_dir() or _is_sqlite_source(args.data, data_path):
+        schemas = _load_collection(data_path)
         if not schemas:
             print(f"❌ Error: No valid data files found in directory '{data_path}'.")
             return
-        print(f"\n✨ Inferred {len(schemas)} Resources from directory: '{data_path}'")
+        source_kind = "directory" if data_path.is_dir() else "database"
+        print(f"\n✨ Inferred {len(schemas)} Resources from {source_kind}: '{data_path}'")
         for schema in schemas:
             print(f"\n📦 Resource: {schema.resource_name} (Plural: {schema.plural_name})")
             print(f"Primary Key: {schema.primary_key}\n")
@@ -65,16 +101,17 @@ def cmd_inspect(args: argparse.Namespace) -> None:
 
 
 def cmd_generate(args: argparse.Namespace) -> None:
-    data_path = Path(args.data)
+    data_path = _resolve_input(args.data)
     out_dir = Path(args.out) if args.out else Path(f"./generated_{data_path.stem}_api")
 
     print(f"\n🚀 Datapi: Generating API from '{data_path}'...")
-    if data_path.is_dir():
-        schemas = infer_from_directory(data_path)
+    if data_path.is_dir() or _is_sqlite_source(args.data, data_path):
+        schemas = _load_collection(data_path)
         if not schemas:
             print(f"❌ Error: No valid data files found in directory '{data_path}'.")
             return
-        print(f"   [1/3] Inferred {len(schemas)} resources from directory '{data_path}'.")
+        source_kind = "directory" if data_path.is_dir() else "database"
+        print(f"   [1/3] Inferred {len(schemas)} resources from {source_kind} '{data_path}'.")
         plan = create_api_plan(
             schemas,
             intent=args.intent,
@@ -126,12 +163,12 @@ def cmd_generate(args: argparse.Namespace) -> None:
 
 
 def cmd_docs(args: argparse.Namespace) -> None:
-    data_path = Path(args.data)
+    data_path = _resolve_input(args.data)
     out_dir = Path(args.out) if args.out else Path("./docs")
 
     print(f"\n📄 Datapi Docs: Building API reference from '{data_path}'...")
-    if data_path.is_dir():
-        schemas = infer_from_directory(data_path)
+    if data_path.is_dir() or _is_sqlite_source(args.data, data_path):
+        schemas = _load_collection(data_path)
         if not schemas:
             print(f"❌ Error: No valid data files found in directory '{data_path}'.")
             return

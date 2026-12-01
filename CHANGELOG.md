@@ -25,6 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Regenerating (new dataset, resource name, or auth flags) snapshots the
   prior workspace automatically; a "regenerate to compare" hint appears
   until a baseline exists.
+- **Live SQLite introspection**: `--data` now accepts `sqlite://` URIs and
+  treats `.db`/`.sqlite` files as full databases — every user table becomes
+  a resource with declared primary keys (`PRAGMA table_info`), real foreign
+  keys (`PRAGMA foreign_key_list`), NOT NULL nullability, and `COUNT(*)`
+  row counts, replacing first-table-only name-guessing. Works across
+  `inspect`, `generate`, and `docs`. PostgreSQL/MySQL URIs are rejected
+  with an explicit not-yet-supported error until wire-protocol adapters
+  land.
 
 ## [0.2.0] - 2026-11-30
 
