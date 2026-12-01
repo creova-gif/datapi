@@ -38,8 +38,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   typed sampling (≤1000 rows/table). Implemented via `datapi/pgwire.py`,
   a zero-dependency stdlib wire-protocol client supporting Unix sockets,
   TCP, TLS negotiation, and trust/cleartext/MD5/SCRAM-SHA-256 auth.
-  Works across `inspect`, `generate`, and `docs`. MySQL/MariaDB URIs
-  remain rejected with an explicit not-yet-supported error.
+  Works across `inspect`, `generate`, and `docs`.
+- **Live MySQL/MariaDB introspection**: `--data` now accepts
+  `mysql://`/`mariadb://` URIs — every BASE TABLE in the connected schema
+  becomes a resource with catalog-declared types (`tinyint(1)` → bool,
+  `decimal` → number, `date`/`datetime` formats), primary keys, foreign
+  keys, and NOT NULL constraints from `information_schema`, `COUNT(*)`
+  row counts, and typed sampling (≤1000 rows/table). Implemented via
+  `datapi/mysqlwire.py`, a zero-dependency stdlib wire-protocol client
+  supporting TCP and Unix sockets with `mysql_native_password` and
+  `caching_sha2_password` fast-path auth. Works across `inspect`,
+  `generate`, and `docs`.
 
 ## [0.2.0] - 2026-11-30
 

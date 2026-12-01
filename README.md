@@ -121,7 +121,7 @@ In CI, the composite [datapi GitHub Action](docs/GITHUB_ACTION.md) gates pull re
 | **Schema Drift Diff & AST Consumer Patcher (`diff.py`, `patcher.py`)** | `Implemented & Verified` | Classifies breaking vs. non-breaking drift, generates PR markdown, and rewrites `.py`/`.ts`/`.tsx` consumers with dry-run unified diffs and `ast.parse()` syntax gates |
 | **Multi-Cloud IaC Deployer (`datapi/deployer.py`)** | `Implemented & Verified` | Emits Google Cloud Run v2 (`terraform/main.tf`), AWS App Runner (`terraform/aws_apprunner.tf`), and Fly.io (`fly.toml`) manifests with `sensitive = true` secret variables wired to GCP Secret Manager and AWS Secrets Manager |
 | **Datapi Studio Browser UI (`datapi/studio/`)** | `Implemented & Verified` | Local stdlib HTTP server (`datapi studio`, bound to `127.0.0.1` by default) with browser-side schema inspection, request simulator, live code previews, and ZIP export |
-| **Live Postgres/MySQL Introspection & Hosted GitHub App** | `Planned` |Tracked on the roadmap below; not claimed as shipped in `v0.2.0` |
+| **Hosted GitHub App Drift Bot** | `Planned` |Tracked on the roadmap below; not claimed as shipped in `v0.2.0` |
 
 ---
 
@@ -328,7 +328,7 @@ python3 -m unittest discover -s tests -v
 
 ### Known Limitations & Planned Next
 - [ ] **Managed Database URIs:** Generated services persist via in-memory dict or a local SQLite file (`--db sqlite`, with `DATABASE_PATH`); direct `--db-uri` adapters for generated services and managed-DB migrations are planned.
-- [x] **Live Database Catalog Introspection:** `datapi inspect|generate|docs --data` accepts `sqlite://` URIs, `.db` files, and `postgresql://`/`postgres://` URIs (stdlib wire protocol — catalog PKs/FKs/NOT NULL, typed sampling, no drivers). MySQL/MariaDB introspection remains planned.
+- [x] **Live Database Catalog Introspection:** `datapi inspect|generate|docs --data` accepts `sqlite://` URIs, `.db` files, `postgresql://`/`postgres://` URIs, and `mysql://`/`mariadb://` URIs (stdlib wire protocols — catalog PKs/FKs/NOT NULL, typed sampling, no drivers).
 - [ ] **Incremental Server Regeneration:** `datapi patch` updates downstream consumer code via AST/token diffs, whereas re-running `datapi generate` regenerates `app/main.py` from scratch; custom business routes should be mounted via separate FastAPI `APIRouter` modules.
 - [ ] **Hosted GitHub App Drift Bot:** Automated webhook-driven pull requests across downstream repositories when upstream data schemas change. Local equivalent today: `datapi heal` + `datapi diff --pr` in CI.
 

@@ -22,7 +22,7 @@ decision recorded in `docs/designs/apigen-schema-to-api-wedge.md`.
 - [x] Release evidence + verified demo (import → secure → test → doc → deploy).
 
 ### M2 — Depth
-- [x] Live DB introspection — `sqlite://` URIs/files and `postgresql://` URIs via stdlib wire client (`introspect_postgres`); MySQL remains backlog.
+- [x] Live DB introspection — `sqlite://` URIs/files, `postgresql://` URIs (`introspect_postgres`), and `mysql://`/`mariadb://` URIs (`introspect_mysql`), all via stdlib wire clients.
 - [x] Studio: generated-code review pane + version diff view.
 - [x] `datapi heal` orchestration command (diff→patch loop, still human-gated).
 - [x] Generated data-quality/validation rules from inferred constraints.
