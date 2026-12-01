@@ -11,7 +11,7 @@ commit `b8f1bbc`). Status legend: ✅ shipped and tested · 🟡 scaffold/partia
 | `generate` | ✅ | Full project: OpenAPI 3.1, FastAPI app, pytest suite, Dockerfile, Terraform, README. Flags: `--data`, `--schema-dir`, `--out`, `--mock`, `--auth [api-key]`, `--db {memory,sqlite}`, `--intent`, `--name`. |
 | `diff` | ✅ | Detects schema drift between two datasets/specs; flags breaking changes. |
 | `patch` | ✅ | AST-patches consumer `.ts`/`.py` code when schemas drift (`-a`/`-b` schema pair). |
-| `studio` | ✅ | Single-file local browser Studio: schema preview, request simulator, ZIP export. |
+| `studio` | ✅ | Single-file local browser Studio: schema preview, request simulator, version diff vs previous generation, ZIP export. |
 | `serve` | 🟡 | Local HTTP control-plane scaffold for the hosted-platform path (Approach B). Loopback-only, JSON-only POST, mock cap. No auth — scaffold. |
 | `deploy` | ✅ | Deployment bundles: Cloud Run (`main.tf`), AWS App Runner (`aws_apprunner.tf`, Secrets Manager), Fly.io (`fly.toml`). |
 | `--version` | ✅ | Prints `datapi/__init__.py` version. |
