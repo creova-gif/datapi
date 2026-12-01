@@ -9,15 +9,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-- Renamed the repository from `creova-gif/api-gen` to `creova-gif/datapi` and
-  deprecated "API Gen" as the public-facing brand. The `apigen` console script,
-  `bin/apigen`, and `apigen.py` remain as compatibility aliases.
-  See `docs/MIGRATION_FROM_API_GEN.md`.
-
-## [0.2.0] - 2026-11-23
+## [0.2.0] - 2026-11-30
 
 ### Added
+- **Repository rename to `creova-gif/datapi`**: the `apigen` console script,
+  `bin/apigen`, and `apigen.py` remain as backwards-compatible aliases.
+  See `docs/MIGRATION_FROM_API_GEN.md`.
+- **Durable SQLite backend (`--db sqlite`)**: generated services persist to a
+  local SQLite file instead of in-memory storage.
+- **Directory input**: `datapi inspect` and `datapi generate` accept a
+  directory of dataset files for multi-table inference.
+- **Foreign-key subresource routes**: generated APIs expose nested
+  `/<parent>/{id}/<children>` endpoints for inferred relationships.
+- **`--auth api-key` flag form**: explicit auth selection on `generate`.
+- **Contract test generation**: every generated project ships
+  `tests/test_contract.py` — OpenAPI-conformance checks plus hostile-input
+  cases (SQLi, path traversal, NUL bytes, oversized params) with RFC 7807
+  error-shape assertions.
+- **Branded static API reference**: generated projects include
+  `docs/api-reference.html`, a self-contained endpoint/schema reference.
+- **`datapi heal` (SelfHeal)**: schema-drift detection with a human-gated
+  report (`--report`), staged consumer patches (`--apply` via `datapi patch`),
+  and an exit-code-2 CI gate on breaking changes.
+- **Scoped API-key authorization**: `API_KEYS` env JSON maps keys to
+  `read`/`write` scopes; GET routes require `read`, mutations require
+  `write`; legacy single `API_KEY` env remains as full-access fallback.
+  401/403/503 semantics preserved, constant-time comparison.
+- **Datapi Studio (`datapi studio`)**: single-file browser workbench for
+  schema inspection, API design, generated-code review, endpoint testing,
+  and version management — served locally, zero backend dependencies.
+- **PyPI + Homebrew distribution**: `datapi-cli` on PyPI via Trusted
+  Publishing; `creova-gif/tap/datapi` Homebrew formula; `datapi --version`.
 - **Multi-Table Relational Foreign-Key Inference (`datapi/infer.py`)**:
   - `infer_from_directory()` and `infer_multi_table_relationships()` automatically resolve cross-table foreign keys (`<resource>_id` / `<resource>Id` -> target primary key) across CSV, JSON, SQLite, and Parquet files.
   - Optional `.parquet` dataset ingestion via the `datapi[analytics]` (`duckdb>=1.0.0`) extra while keeping core `dependencies = []`.
@@ -31,15 +53,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Generates production manifests for **Google Cloud Run v2** (`terraform/main.tf`), **AWS App Runner** (`terraform/aws_apprunner.tf`), and **Fly.io** (`fly.toml`).
 - **Governance & Architectural Documentation**:
   - Added `SECURITY.md`, `AGENTS.md`, `CODE_OF_CONDUCT.md`, `.github/CODEOWNERS`, `.github/dependabot.yml`, and `docs/adr/0001-deterministic-codegen-and-zero-dep-core.md`.
+- **Product & engineering documentation suite** (`docs/`): product spec,
+  roadmap, competitive analysis, design system, UX audit, feature
+  inventory, architecture, threat model, data privacy, AI evaluation,
+  test/performance reports, deployment + operations runbooks,
+  commercialization/pricing strategy, launch checklist, known
+  limitations, release evidence, and `examples/demo.sh`.
 
 ### Security
 - **AWS App Runner Secret Hygiene**: Replaced plaintext placeholder environment variables in `terraform/aws_apprunner.tf` with a `sensitive = true` `api_key` Terraform variable (no default value) backed by `aws_secretsmanager_secret`, `runtime_environment_secrets`, and a least-privilege `secretsmanager:GetSecretValue` App Runner instance IAM role—matching GCP Cloud Run Secret Manager parity.
 - **Strict CORS Defaults**: Generated FastAPI apps and Studio templates read `CORS_ALLOW_ORIGINS` and never combine `allow_origins=["*"]` with `allow_credentials=True`.
-- **Analytics SQL Identifier Allowlisting & Auth Parity**: `synthesize_summary_sql()`, `synthesize_timeseries_sql()`, and generated `/analytics/*` endpoints validate column/interval identifiers against inferred schema allowlists and enforce `Depends(verify_api_key)` when `--auth` is enabled.
+- **Analytics SQL Identifier Allowlisting & Auth Parity**: `synthesize_summary_sql()`, `synthesize_timeseries_sql()`, and generated `/analytics/*` endpoints validate column/interval identifiers against inferred schema allowlists and enforce scoped auth when `--auth` is enabled.
+- **Scoped auth fails closed**: unset `API_KEYS`/`API_KEY` yields `503`; unknown keys `401`; valid key missing scope `403`.
+- **`serve` hardening**: loopback bind by default, path-traversal guards, CSRF protection, mock-data caps.
 - **CI Action Pinning**: Pinned GitHub Actions in `.github/workflows/ci.yml` and `.github/actions/datapi-action/action.yml` to immutable 40-character commit SHAs.
+- **Accessibility**: Studio and generated `api-reference.html` pass axe-core
+  in a real browser (0 violations) — labelled controls, landmark structure,
+  keyboard-focusable scroll regions, WCAG contrast ratios.
+
+### Fixed
+- SQLite backend: JSON-prefix ambiguity, seed-data resurrection, invalid-PK
+  500s, decimal sort order, blank-cell handling, PK race, N+1 queries.
+- `API_KEYS` and legacy `API_KEY` are merged (previously setting `API_KEYS`
+  silently dropped `API_KEY` consumers).
+- `heal --report` writes the drift report even on the healthy path.
+- Generated contract tests gate POST-422 checks on `allow_create` and use a
+  universally invalid body.
+- Studio a11y: unlabeled buttons/inputs/selects, nested-landmark misuse,
+  heading order, sub-contrast muted text.
 
 ---
->>>>>>> origin/main
 
 ## [0.1.0] - 2026-10-29
 
