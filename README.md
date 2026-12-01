@@ -268,7 +268,7 @@ usage: datapi [-h] {inspect,generate,diff,patch,studio,serve,deploy} ...
 | Command | Purpose | Key Flags |
 | :--- | :--- | :--- |
 | `datapi inspect` | Print inferred field types, nullability, PKs, and filter candidates | `-d/--data <file>`, `-n/--name <resource>` |
-| `datapi generate` | Emit FastAPI app, OpenAPI 3.1, Pytest suite, Py/TS SDKs, Dockerfile & Cloud Run Terraform | `-d/--data`, `-o/--out`, `--auth [api-key]`, `--mock <N>`, `-i/--intent "read-only"` |
+| `datapi generate` | Emit FastAPI app, OpenAPI 3.1, Pytest suite, Py/TS SDKs, Dockerfile & Cloud Run Terraform | `-d/--data`, `-o/--out`, `--openapi`, `--auth [api-key]`, `--db {memory,sqlite,postgres}`, `--mock <N>`, `-i/--intent "read-only"`, `--plugin <path\|module>` |
 | `datapi docs` | Emit a standalone static API reference (`docs/api-reference.html`) without a full project | `-d/--data <file\|dir>`, `-o/--out`, `-i/--intent`, `--open` |
 | `datapi diff` | Detect breaking vs. non-breaking schema drift and emit automated PR markdown | `-a/--old`, `-b/--new`, `-p/--pr <pr_body.md>` |
 | `datapi patch` | Dry-run (or `--apply`) AST/token migrations across consumer `.py`/`.ts`/`.tsx` files | `--consumer-dir`, `-a/--old`, `-b/--new` (or `-f/--diff`), `--apply` |
@@ -326,6 +326,7 @@ python3 -m unittest discover -s tests -v
 - [x] Secret-hardened Google Cloud Run (`terraform/main.tf`), AWS App Runner (`terraform/aws_apprunner.tf`), and Fly.io (`fly.toml`) deployment bundles
 - [x] Local interactive browser Studio (`datapi studio`)
 - [x] OpenAPI-import mode: `datapi generate --openapi spec.json` derives CRUD resources from an OpenAPI 3.x spec (JSON native, YAML via optional PyYAML)
+- [x] Plugin system: `datapi generate --plugin` loads Python modules (or `datapi.plugins` entry points) exposing `plan_hook`/`generate_hook` to extend generation
 
 ### Known Limitations & Planned Next
 - [x] **Managed Database URIs:** Generated services persist via in-memory dict, local SQLite (`--db sqlite`, `DATABASE_PATH`), or PostgreSQL (`--db postgres`, `DATABASE_URL` via a vendored stdlib wire client); adapters for other managed engines are planned.

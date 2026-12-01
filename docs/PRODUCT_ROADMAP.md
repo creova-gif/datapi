@@ -28,6 +28,7 @@ decision recorded in `docs/designs/apigen-schema-to-api-wedge.md`.
 - [x] Generated data-quality/validation rules from inferred constraints.
 - [x] Postgres-native backend (`--db postgres`) — vendored stdlib wire client, `DATABASE_URL`, Secret Manager wiring.
 - [x] OpenAPI-import mode (`generate --openapi`) — spec → resources → standard CRUD project.
+- [x] Plugin system (`--plugin`, `datapi.plugins` entry points) — `plan_hook`/`generate_hook` extension points.
 
 ### M3 — Hosted platform (Approach B)
 - [ ] Multi-tenant control plane (extends `serve` scaffold): auth, job queue, per-tenant build workers.
@@ -37,7 +38,6 @@ decision recorded in `docs/designs/apigen-schema-to-api-wedge.md`.
 
 ### Backlog
 - Pyodide WASM in-browser FastAPI runtime in Studio.
-- Plugin system for custom generators.
 
 ## Strategy rules
 - Zero-dependency core stays locked (ADR-0001); extras stay optional.

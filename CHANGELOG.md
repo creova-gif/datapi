@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Plugin system (`datapi generate --plugin`)**: extend generation with
+  plain Python modules exposing optional `plan_hook(plan)` (mutate the
+  APIPlan before emission) and `generate_hook(plan, output_dir)` (write
+  extra artifacts, return emitted paths) hooks, plus `name`/`version`
+  metadata. Plugins load from `.py` file paths or dotted module names
+  (repeatable `--plugin`), or auto-discover via the `datapi.plugins`
+  entry-point group for installed packages (`datapi/plugins.py`).
+  Entry-point load failures warn and skip; explicit `--plugin` failures
+  are fatal.
 - **OpenAPI-import mode (`datapi generate --openapi`)**: reverse direction —
   feed an OpenAPI 3.x spec (`.json`, or `.yaml`/`.yml` with PyYAML) and
   Datapi derives one resource per path item, resolves `$ref`s to

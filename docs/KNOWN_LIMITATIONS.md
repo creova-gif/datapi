@@ -30,6 +30,10 @@ PRODUCT_ROADMAP.md.
   preferred for fields; the identifier is carried over from read models
   when the write model omits it. YAML specs need optional PyYAML (`.json`
   needs nothing extra).
+- **Plugins run with full user privileges:** `--plugin` and
+  `datapi.plugins` entry points execute arbitrary Python during
+  `generate` — only load plugins you trust. Hooks apply to `generate`
+  only (not `inspect`, `docs`, `deploy`).
 
 ## Generated services
 
