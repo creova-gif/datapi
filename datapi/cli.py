@@ -42,7 +42,7 @@ from datapi.deployer import (
     generate_cloudrun_manifests,
     generate_deployment_bundle,
 )
-from datapi.serve import serve
+from datapi.serve import TenantAuth, serve
 
 
 def _is_sqlite_source(raw_arg: str, resolved: Path) -> bool:
@@ -439,7 +439,15 @@ def cmd_studio(args: argparse.Namespace) -> None:
 
 
 def cmd_serve(args: argparse.Namespace) -> None:
-    serve(host=args.host, port=args.port, jobs_dir=Path(args.jobs_dir))
+    auth = None
+    tenants_path = getattr(args, "tenants", None)
+    if tenants_path:
+        try:
+            auth = TenantAuth.load(Path(tenants_path))
+        except (OSError, ValueError) as exc:
+            print(f"❌ Error: cannot load tenants config '{tenants_path}': {exc}")
+            sys.exit(1)
+    serve(host=args.host, port=args.port, jobs_dir=Path(args.jobs_dir), auth=auth)
 
 
 def cmd_deploy(args: argparse.Namespace) -> None:
@@ -626,6 +634,12 @@ def build_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument("--port", "-p", type=int, default=8080, help="Port to bind server (default: 8080)")
     serve_parser.add_argument("--host", default="127.0.0.1", help="Interface to bind (default: 127.0.0.1)")
     serve_parser.add_argument("--jobs-dir", default="./datapi_jobs", help="Directory for generated job artifacts")
+    serve_parser.add_argument(
+        "--tenants",
+        metavar="TENANTS_JSON",
+        help="Path to a tenants config enabling API-key auth and per-tenant job isolation "
+        "({'tenants': {'<id>': {'keys': ['dapi_...']}}}). Without it the scaffold stays unauthenticated.",
+    )
     serve_parser.set_defaults(func=cmd_serve)
 
     # Deploy

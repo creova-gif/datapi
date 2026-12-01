@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Multi-tenant control plane slice (`datapi serve --tenants`)**: opt-in
+  API-key authentication and per-tenant job isolation for the hosted
+  platform scaffold. `--tenants tenants.json` accepts
+  `{"tenants": {"<id>": {"keys": ["dapi_..."]}}}` (plaintext or
+  `sha256:<hex>` digests, constant-time compare); authenticated requests
+  carry `Authorization: Bearer <key>`, jobs record `tenant_id`, job
+  lists and lookups are tenant-scoped, and artifacts land under
+  `<jobs-dir>/<tenant>/<job_id>/`. Without `--tenants` the scaffold
+  remains unauthenticated and loopback-only.
 - **Pyodide WASM in-browser runtime in Studio**: the simulator's new
   `JS Mock / WASM: Pyodide` runtime toggle executes requests in real
   CPython under WebAssembly. `datapi/studio/wasm_runtime.py` is a

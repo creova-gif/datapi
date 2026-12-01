@@ -275,7 +275,7 @@ usage: datapi [-h] {inspect,generate,diff,patch,studio,serve,deploy} ...
 | `datapi heal` | SelfHeal drift check: report + staged consumer patches; exit 2 on breaking drift for CI gating | `-a/--old`, `-b/--new`, `-r/--report`, `--consumer-dir`, `--apply` |
 | `datapi deploy` | Emit multi-cloud IaC bundles (`cloudrun`, `fly`, `aws`, or `all`) | `-t/--target`, `-o/--out`, `-d/--data`, `--auth [api-key]`, `--dry-run` |
 | `datapi studio` | Launch local interactive browser Studio (`127.0.0.1:3000` by default) | `-p/--port`, `--host`, `--no-open` |
-| `datapi serve` | Local hosted-platform scaffold: `POST /v1/generate`, job registry, artifacts on disk | `-p/--port`, `--host`, `--jobs-dir` |
+| `datapi serve` | Local hosted-platform scaffold: `POST /v1/generate`, job registry, artifacts on disk; `--tenants` enables API-key auth + per-tenant isolation | `-p/--port`, `--host`, `--jobs-dir`, `--tenants` |
 
 A composite GitHub Action for continuous schema-drift gating lives in [`.github/actions/datapi-action/action.yml`](.github/actions/datapi-action/action.yml); see [`docs/GITHUB_ACTION.md`](docs/GITHUB_ACTION.md).
 
