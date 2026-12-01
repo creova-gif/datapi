@@ -524,10 +524,15 @@
               <select id="sim-method-select" aria-label="HTTP method" class="bg-[#0E1528] border border-[#1E2A45] rounded-xl px-2.5 py-1.5 text-xs font-mono font-semibold text-[#3DDC97] focus:outline-none">
                 <option value="GET">GET</option>
                 <option value="POST">POST</option>
+                <option value="PATCH">PATCH</option>
                 <option value="DELETE">DELETE</option>
               </select>
               <input type="text" id="sim-url-input" aria-label="Request URL" value="/customers?limit=5" class="flex-1 bg-[#0E1528] border border-[#1E2A45] rounded-xl px-2.5 py-1.5 text-xs font-mono text-zinc-200 focus:outline-none focus:border-[#2348D8]">
               <button id="btn-run-simulator" class="px-3.5 py-1.5 rounded-xl bg-[#2348D8] hover:bg-[#1B38AC] text-white text-xs font-semibold font-mono transition shadow-[0_0_12px_rgba(35,72,216,0.3)]">Send</button>
+            </div>
+            <div class="flex items-center justify-between text-[10px] font-mono">
+              <span class="text-[#8A94A8]">RUNTIME</span>
+              <button id="btn-wasm-toggle" type="button" aria-pressed="false" title="Execute requests in the in-browser Pyodide WASM Python runtime instead of the JS mock" class="px-2 py-0.5 rounded-lg border border-[#1E2A45] bg-[#0E1528] text-[#8A94A8] hover:text-white transition font-mono">JS Mock</button>
             </div>
           </div>
           <div id="sim-body-container" class="hidden flex-col gap-1">
@@ -2698,9 +2703,113 @@ Interactive OpenAPI Docs: \`http://127.0.0.1:8000/docs\`
     }
 
     // -------------------------------------------------------------------------
+    // Pyodide WASM Runtime (in-browser Python execution of the service contract)
+    // -------------------------------------------------------------------------
+    const PYODIDE_CDN = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';
+    let wasmEnabled = false;
+    let pyodideInstance = null;
+    let pyodideLoading = null;
+    let wasmLastDescriptor = null;
+
+    const btnWasmToggle = document.getElementById('btn-wasm-toggle');
+
+    function paintWasmToggle() {
+      if (!btnWasmToggle) return;
+      btnWasmToggle.setAttribute('aria-pressed', String(wasmEnabled));
+      if (wasmEnabled) {
+        btnWasmToggle.textContent = 'WASM: Pyodide';
+        btnWasmToggle.classList.add('text-[#3DDC97]', 'border-[#3DDC97]/40');
+        btnWasmToggle.classList.remove('text-[#8A94A8]');
+      } else {
+        btnWasmToggle.textContent = 'JS Mock';
+        btnWasmToggle.classList.remove('text-[#3DDC97]', 'border-[#3DDC97]/40');
+        btnWasmToggle.classList.add('text-[#8A94A8]');
+      }
+    }
+
+    async function ensurePyodide() {
+      if (pyodideInstance) return pyodideInstance;
+      if (!pyodideLoading) {
+        pyodideLoading = (async () => {
+          simStatusBadge.textContent = 'Loading Pyodide WASM runtime…';
+          await new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = PYODIDE_CDN;
+            s.onload = resolve;
+            s.onerror = () => reject(new Error('Pyodide CDN unreachable'));
+            document.head.appendChild(s);
+          });
+          const py = await loadPyodide();
+          const src = await (await fetch('wasm_runtime.py')).text();
+          await py.runPythonAsync(src);
+          pyodideInstance = py;
+          return py;
+        })();
+      }
+      return pyodideLoading;
+    }
+
+    function buildWasmDescriptor() {
+      const plural = state.resourceName.endsWith('s') ? state.resourceName : state.resourceName + 's';
+      const pkField = (state.fields.find(f => f.isPk) || state.fields[0])?.name || 'id';
+      const numericField = (state.fields.find(f => f.tsType === 'number' && f.name !== pkField)
+        || state.fields.find(f => f.name.includes('balance') || f.name.includes('amount') || f.name.includes('price'))
+        || { name: 'account_balance' }).name;
+      const categoryField = (state.fields.find(f => ['plan_tier', 'plan', 'tier', 'status', 'category'].includes(f.name.toLowerCase()))
+        || { name: 'plan_tier' }).name;
+      const records = (state.records && state.records.length > 0) ? state.records : Object.values(state.simulatedDb);
+      return {
+        service: `${state.resourceName}-api`,
+        plural: plural,
+        pk: pkField,
+        fields: state.fields.map(f => ({ name: f.name, type: f.pyType || 'str' })),
+        records: records,
+        dataset_source: state.datasetFilename || 'imported_dataset',
+        numeric_field: numericField,
+        category_field: categoryField
+      };
+    }
+
+    async function wasmRequest(method, endpoint) {
+      const py = await ensurePyodide();
+      const configure = py.globals.get('configure');
+      const handle = py.globals.get('handle_request');
+      try {
+        const descriptor = JSON.stringify(buildWasmDescriptor());
+        if (descriptor !== wasmLastDescriptor) {
+          configure(descriptor);
+          wasmLastDescriptor = descriptor;
+        }
+        const body = (method === 'GET' || method === 'DELETE') ? '' : (simPayloadInput.value || '');
+        return JSON.parse(handle(method, endpoint, body));
+      } finally {
+        configure.destroy();
+        handle.destroy();
+      }
+    }
+
+    if (btnWasmToggle) {
+      btnWasmToggle.addEventListener('click', () => {
+        wasmEnabled = !wasmEnabled;
+        wasmLastDescriptor = null;
+        paintWasmToggle();
+        if (wasmEnabled) {
+          ensurePyodide().catch(err => {
+            wasmEnabled = false;
+            pyodideLoading = null;
+            paintWasmToggle();
+            simStatusBadge.textContent = `WASM unavailable: ${err.message}`;
+            simStatusBadge.className = 'text-amber-400 font-mono font-bold';
+          });
+        }
+      });
+      paintWasmToggle();
+    }
+
+    // -------------------------------------------------------------------------
     // Simulator Execution Engine
     // -------------------------------------------------------------------------
-    function executeSimulation() {
+    async function executeSimulation() {
       const method = simMethod.value;
       const endpoint = simUrl.value.trim();
       const startTime = performance.now();
@@ -2711,7 +2820,29 @@ Interactive OpenAPI Docs: \`http://127.0.0.1:8000/docs\`
       let status = 200;
       let contentType = 'application/json';
       let response = {};
+      let handledByWasm = false;
 
+      if (wasmEnabled) {
+        try {
+          const env = await wasmRequest(method, endpoint);
+          status = env.status;
+          contentType = env.content_type || 'application/json';
+          response = env.body;
+          handledByWasm = true;
+        } catch (err) {
+          wasmEnabled = false;
+          wasmLastDescriptor = null;
+          pyodideInstance = null;
+          pyodideLoading = null;
+          paintWasmToggle();
+          const logEntry = document.createElement('div');
+          logEntry.className = 'text-amber-300';
+          logEntry.textContent = `WARN:     WASM runtime failed (${err.message}); fell back to JS mock`;
+          terminalLogStream.appendChild(logEntry);
+        }
+      }
+
+      if (!handledByWasm) {
       if (endpoint === '/healthz') {
         response = {
           status: "healthy",
@@ -2946,6 +3077,7 @@ Interactive OpenAPI Docs: \`http://127.0.0.1:8000/docs\`
           instance: endpoint,
           timestamp: new Date().toISOString()
         };
+      }
       }
 
       const duration = endpoint.includes('/analytics/summary') ? 2.4 : Math.round(performance.now() - startTime + Math.random() * 2);

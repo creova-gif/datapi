@@ -10,6 +10,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Pyodide WASM in-browser runtime in Studio**: the simulator's new
+  `JS Mock / WASM: Pyodide` runtime toggle executes requests in real
+  CPython under WebAssembly. `datapi/studio/wasm_runtime.py` is a
+  stdlib-only implementation of the generated service contract —
+  `configure(spec)` + `handle_request(method, path, body)` bridged via
+  JSON strings — covering `/healthz`, `/records`, collection routes with
+  cursor/offset pagination and `q` filtering, item GET/PATCH/DELETE,
+  POST create with PK allocation, `/{plural}/analytics/summary`, and
+  RFC 7807 `problem+json` errors. Loads Pyodide from the jsDelivr CDN on
+  first use and falls back to the JS mock if unreachable. Semantic
+  runtime, not the generated FastAPI app verbatim.
 - **Plugin system (`datapi generate --plugin`)**: extend generation with
   plain Python modules exposing optional `plan_hook(plan)` (mutate the
   APIPlan before emission) and `generate_hook(plan, output_dir)` (write

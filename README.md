@@ -327,6 +327,7 @@ python3 -m unittest discover -s tests -v
 - [x] Local interactive browser Studio (`datapi studio`)
 - [x] OpenAPI-import mode: `datapi generate --openapi spec.json` derives CRUD resources from an OpenAPI 3.x spec (JSON native, YAML via optional PyYAML)
 - [x] Plugin system: `datapi generate --plugin` loads Python modules (or `datapi.plugins` entry points) exposing `plan_hook`/`generate_hook` to extend generation
+- [x] Studio in-browser WASM runtime: the simulator can execute the service contract in real CPython under Pyodide WebAssembly (`wasm_runtime.py`), with JS-mock fallback
 
 ### Known Limitations & Planned Next
 - [x] **Managed Database URIs:** Generated services persist via in-memory dict, local SQLite (`--db sqlite`, `DATABASE_PATH`), or PostgreSQL (`--db postgres`, `DATABASE_URL` via a vendored stdlib wire client); adapters for other managed engines are planned.

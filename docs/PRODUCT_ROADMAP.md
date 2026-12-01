@@ -29,6 +29,7 @@ decision recorded in `docs/designs/apigen-schema-to-api-wedge.md`.
 - [x] Postgres-native backend (`--db postgres`) — vendored stdlib wire client, `DATABASE_URL`, Secret Manager wiring.
 - [x] OpenAPI-import mode (`generate --openapi`) — spec → resources → standard CRUD project.
 - [x] Plugin system (`--plugin`, `datapi.plugins` entry points) — `plan_hook`/`generate_hook` extension points.
+- [x] Pyodide WASM in-browser runtime in Studio — simulator executes the service contract in real CPython under WebAssembly.
 
 ### M3 — Hosted platform (Approach B)
 - [ ] Multi-tenant control plane (extends `serve` scaffold): auth, job queue, per-tenant build workers.
@@ -37,7 +38,7 @@ decision recorded in `docs/designs/apigen-schema-to-api-wedge.md`.
 - [ ] EdgeGate authorization + SmallCloud deployment integrations (evaluation in COMMERCIALIZATION.md).
 
 ### Backlog
-- Pyodide WASM in-browser FastAPI runtime in Studio.
+_(M3 hosted platform is the remaining surface.)_
 
 ## Strategy rules
 - Zero-dependency core stays locked (ADR-0001); extras stay optional.
