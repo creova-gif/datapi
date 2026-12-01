@@ -327,8 +327,8 @@ python3 -m unittest discover -s tests -v
 - [x] Local interactive browser Studio (`datapi studio`)
 
 ### Known Limitations & Planned Next
-- [ ] **Managed Database URIs:** Generated services persist via in-memory dict or a local SQLite file (`--db sqlite`, with `DATABASE_PATH`); direct `--db-uri` PostgreSQL/MySQL/MySQL adapters and managed-DB migrations are planned.
-- [ ] **Live Database Catalog Introspection:** Direct PostgreSQL / MySQL catalog introspection (`datapi generate --db-uri postgresql://...`) without intermediate dump files.
+- [ ] **Managed Database URIs:** Generated services persist via in-memory dict or a local SQLite file (`--db sqlite`, with `DATABASE_PATH`); direct `--db-uri` adapters for generated services and managed-DB migrations are planned.
+- [x] **Live Database Catalog Introspection:** `datapi inspect|generate|docs --data` accepts `sqlite://` URIs, `.db` files, and `postgresql://`/`postgres://` URIs (stdlib wire protocol — catalog PKs/FKs/NOT NULL, typed sampling, no drivers). MySQL/MariaDB introspection remains planned.
 - [ ] **Incremental Server Regeneration:** `datapi patch` updates downstream consumer code via AST/token diffs, whereas re-running `datapi generate` regenerates `app/main.py` from scratch; custom business routes should be mounted via separate FastAPI `APIRouter` modules.
 - [ ] **Hosted GitHub App Drift Bot:** Automated webhook-driven pull requests across downstream repositories when upstream data schemas change. Local equivalent today: `datapi heal` + `datapi diff --pr` in CI.
 
