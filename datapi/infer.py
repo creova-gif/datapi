@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from urllib.parse import parse_qs, unquote, urlparse
 import uuid
 
+from datapi.mysqlwire import MySQLConnection
 from datapi.pgwire import PGConnection
 
 try:
@@ -361,25 +362,66 @@ def parse_postgres_uri(uri: str) -> Dict[str, Any]:
     }
 
 
+def is_mysql_uri(value: Union[str, Path]) -> bool:
+    s = str(value).lower()
+    return s.startswith("mysql://") or s.startswith("mariadb://")
+
+
+def parse_mysql_uri(uri: str) -> Dict[str, Any]:
+    """Parses a mysql:// URI into MySQLConnection kwargs.
+
+    Supports libpq-style query parameters `host`, `port`, `user`, `password`,
+    `dbname`, and `socket` (path to a Unix socket file).
+    """
+    u = urlparse(str(uri))
+    if u.scheme.lower() not in ("mysql", "mariadb"):
+        raise ValueError(f"Not a MySQL URI: {uri}")
+    query = parse_qs(u.query)
+    socket_path = query.get("socket", [""])[0]
+    host = unquote(u.hostname or "") or query.get("host", ["localhost"])[0]
+    if not socket_path and host.startswith("/"):
+        socket_path = host
+        host = "localhost"
+    try:
+        port = u.port or int(query.get("port", ["3306"])[0])
+    except ValueError:
+        raise ValueError(f"Invalid port in MySQL URI: {uri}") from None
+    user = unquote(u.username or "") or query.get("user", [getpass.getuser()])[0]
+    password = unquote(u.password or "") or query.get("password", [""])[0]
+    database = u.path.lstrip("/") or query.get("dbname", [""])[0]
+    return {
+        "host": host,
+        "port": port,
+        "user": user,
+        "password": password,
+        "database": database,
+        "socket_path": socket_path,
+    }
+
+
 def resolve_db_uri(value: Union[str, Path]) -> Path:
     """Resolves a `--data` value that may be a database URI.
 
     Supports `sqlite:///abs/path.db`, `sqlite://rel/path.db`,
-    `sqlite:path.db`, `postgresql://`/`postgres://` URIs (returns the
-    database name as a display path), and plain filesystem paths.
-    MySQL/MariaDB URIs are rejected explicitly.
+    `sqlite:path.db`, `postgresql://`/`postgres://` and
+    `mysql://`/`mariadb://` URIs (returns the database name as a display
+    path), and plain filesystem paths. Non-URI `scheme:` forms are
+    rejected.
     """
     s = str(value)
     if is_postgres_uri(s):
         info = parse_postgres_uri(s)
         return Path(info["database"] or info["user"] or "postgres")
+    if is_mysql_uri(s):
+        info = parse_mysql_uri(s)
+        return Path(info["database"] or info["user"] or "mysql")
     lower = s.lower()
     for scheme in ("mysql", "mariadb", "postgresql", "postgres"):
         if lower.startswith(f"{scheme}:"):
             raise ValueError(
                 f"{scheme.upper()} introspection requires a "
-                f"{scheme}:// URI; only postgresql://, sqlite://, "
-                "and file paths are implemented"
+                f"{scheme}:// URI; only mysql://, postgresql://, "
+                "sqlite://, and file paths are implemented"
             )
     if lower.startswith("sqlite://"):
         s = s[len("sqlite://"):]
@@ -755,6 +797,180 @@ def introspect_postgres(uri: str) -> List[SchemaDef]:
             )
         schemas = [
             _introspect_pg_table(conn, s, t) for s, t in table_rows
+        ]
+    finally:
+        conn.close()
+    return infer_multi_table_relationships(schemas)
+
+
+# information_schema DATA_TYPE → (python_type, openapi_type, openapi_format).
+_MY_INT_TYPES = {"tinyint", "smallint", "mediumint", "int", "integer", "bigint", "year"}
+_MY_FLOAT_TYPES = {"decimal", "float", "double"}
+
+
+def _my_declared_type(
+    data_type: str, column_type: str = ""
+) -> Tuple[str, str, Optional[str]]:
+    dt = (data_type or "").strip().lower()
+    ct = (column_type or "").strip().lower()
+    if ct == "tinyint(1)":
+        return ("bool", "boolean", None)
+    if dt in _MY_INT_TYPES:
+        return ("int", "integer", "int64")
+    if dt in _MY_FLOAT_TYPES:
+        return ("float", "number", "float")
+    if dt == "date":
+        return ("date", "string", "date")
+    if dt in ("datetime", "timestamp"):
+        return ("datetime", "string", "date-time")
+    return ("str", "string", None)
+
+
+def _my_convert_value(text: Optional[str], data_type: str, column_type: str = "") -> Any:
+    """Converts a text-format wire value into a typed Python value."""
+    if text is None:
+        return None
+    dt = (data_type or "").strip().lower()
+    ct = (column_type or "").strip().lower()
+    if ct == "tinyint(1)":
+        return text.strip() in ("1", "t", "true", "True")
+    if dt in _MY_INT_TYPES:
+        try:
+            return int(text)
+        except ValueError:
+            return text
+    if dt in _MY_FLOAT_TYPES:
+        try:
+            return float(text)
+        except ValueError:
+            return text
+    return text
+
+
+def _my_lit(value: str) -> str:
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def _my_ident(value: str) -> str:
+    return "`" + str(value).replace("`", "``") + "`"
+
+
+def _introspect_my_table(
+    conn: MySQLConnection, database: str, table_name: str
+) -> SchemaDef:
+    _, col_rows = conn.query(
+        "SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE, IS_NULLABLE "
+        "FROM information_schema.COLUMNS "
+        f"WHERE TABLE_SCHEMA = {_my_lit(database)} "
+        f"AND TABLE_NAME = {_my_lit(table_name)} "
+        "ORDER BY ORDINAL_POSITION"
+    )
+    col_meta = [(n, dt, ct, nul == "NO") for n, dt, ct, nul in col_rows]
+    col_notnull = {_sanitize_field_name(n): nn for n, _dt, _ct, nn in col_meta}
+
+    _, pk_rows = conn.query(
+        "SELECT COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE "
+        f"WHERE TABLE_SCHEMA = {_my_lit(database)} "
+        f"AND TABLE_NAME = {_my_lit(table_name)} "
+        "AND CONSTRAINT_NAME = 'PRIMARY'"
+    )
+    pk_raw = {r[0] for r in pk_rows}
+    pk_fields = {_sanitize_field_name(c) for c in pk_raw}
+
+    _, count_rows = conn.query(
+        f"SELECT COUNT(*) FROM {_my_ident(database)}.{_my_ident(table_name)}"
+    )
+    row_count = int(count_rows[0][0]) if count_rows and count_rows[0] else 0
+
+    resource_name = table_name.rstrip("s").lower()
+    sample_cols, sample_data = conn.query(
+        f"SELECT * FROM {_my_ident(database)}.{_my_ident(table_name)} LIMIT 1000"
+    )
+    type_by_col = {n: (dt, ct) for n, dt, ct, _nn in col_meta}
+    records = [
+        {
+            cname: _my_convert_value(val, *type_by_col.get(cname, ("", "")))
+            for cname, val in zip(sample_cols, row)
+        }
+        for row in sample_data
+    ]
+
+    if records:
+        schema = infer_schema_from_records(records, resource_name=resource_name)
+        _apply_declared_constraints(schema, col_notnull, pk_fields)
+    else:
+        specs = [
+            (n, _my_declared_type(dt, ct), nn, n in pk_raw)
+            for n, dt, ct, nn in col_meta
+        ]
+        fields, pk_candidate = _fields_from_column_specs(specs, resource_name)
+        schema = SchemaDef(
+            resource_name=resource_name,
+            plural_name=(
+                f"{resource_name}s"
+                if not resource_name.endswith("s")
+                else resource_name
+            ),
+            fields=fields,
+            primary_key=pk_candidate,
+            sample_records=[],
+        )
+
+    _, fk_rows = conn.query(
+        "SELECT COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME "
+        "FROM information_schema.KEY_COLUMN_USAGE "
+        f"WHERE TABLE_SCHEMA = {_my_lit(database)} "
+        f"AND TABLE_NAME = {_my_lit(table_name)} "
+        "AND REFERENCED_TABLE_NAME IS NOT NULL"
+    )
+    for child_col, p_table, p_col in fk_rows:
+        fk = ForeignKeyDef(
+            field_name=_sanitize_field_name(child_col),
+            target_resource=p_table.rstrip("s").lower(),
+            target_field=_sanitize_field_name(p_col) if p_col else "id",
+        )
+        if not any(
+            x.field_name == fk.field_name
+            and x.target_resource == fk.target_resource
+            for x in schema.foreign_keys
+        ):
+            schema.foreign_keys.append(fk)
+
+    schema.row_count = row_count
+    return schema
+
+
+def introspect_mysql(uri: str) -> List[SchemaDef]:
+    """Live introspection of a MySQL/MariaDB database over the wire protocol.
+
+    Enumerates every BASE TABLE in the connected schema and returns one
+    SchemaDef per table, using information_schema for declared types,
+    primary keys, foreign keys, and nullability, COUNT(*) for row_count,
+    and up to 1000 sampled rows per table for value-level inference.
+    Requires no third-party drivers (stdlib `datapi.mysqlwire`).
+    """
+    params = parse_mysql_uri(uri)
+    if not params["database"]:
+        raise ValueError(
+            "MySQL introspection requires a database name in the URI "
+            "(e.g. mysql://user@host:3306/mydb)"
+        )
+    conn = MySQLConnection(**params)
+    conn.connect()
+    try:
+        _, table_rows = conn.query(
+            "SELECT TABLE_NAME FROM information_schema.TABLES "
+            f"WHERE TABLE_SCHEMA = {_my_lit(params['database'])} "
+            "AND TABLE_TYPE = 'BASE TABLE' "
+            "ORDER BY TABLE_NAME"
+        )
+        if not table_rows:
+            raise ValueError(
+                f"No tables found in MySQL database '{params['database']}'"
+            )
+        schemas = [
+            _introspect_my_table(conn, params["database"], t[0])
+            for t in table_rows
         ]
     finally:
         conn.close()

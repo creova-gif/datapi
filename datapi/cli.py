@@ -18,8 +18,10 @@ from datapi.infer import (
     FieldDef,
     infer_from_file,
     infer_from_directory,
+    introspect_mysql,
     introspect_postgres,
     introspect_sqlite,
+    is_mysql_uri,
     is_postgres_uri,
     resolve_db_uri,
 )
@@ -55,6 +57,7 @@ def _resolve_input(raw_arg: str) -> Path:
 def _is_collection_source(raw_arg: str, resolved: Path) -> bool:
     return (
         is_postgres_uri(raw_arg)
+        or is_mysql_uri(raw_arg)
         or resolved.is_dir()
         or _is_sqlite_source(raw_arg, resolved)
     )
@@ -64,6 +67,8 @@ def _load_collection(raw_arg: str, data_path: Path) -> list:
     try:
         if is_postgres_uri(raw_arg):
             return introspect_postgres(raw_arg)
+        if is_mysql_uri(raw_arg):
+            return introspect_mysql(raw_arg)
         return (
             infer_from_directory(data_path)
             if data_path.is_dir()
@@ -84,7 +89,11 @@ def cmd_inspect(args: argparse.Namespace) -> None:
         source_kind = (
             "directory"
             if data_path.is_dir()
-            else ("postgresql" if is_postgres_uri(args.data) else "database")
+            else (
+                "postgresql"
+                if is_postgres_uri(args.data)
+                else ("mysql" if is_mysql_uri(args.data) else "database")
+            )
         )
         print(f"\n✨ Inferred {len(schemas)} Resources from {source_kind}: '{data_path}'")
         for schema in schemas:
@@ -129,7 +138,11 @@ def cmd_generate(args: argparse.Namespace) -> None:
         source_kind = (
             "directory"
             if data_path.is_dir()
-            else ("postgresql" if is_postgres_uri(args.data) else "database")
+            else (
+                "postgresql"
+                if is_postgres_uri(args.data)
+                else ("mysql" if is_mysql_uri(args.data) else "database")
+            )
         )
         print(f"   [1/3] Inferred {len(schemas)} resources from {source_kind} '{data_path}'.")
         plan = create_api_plan(

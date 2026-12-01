@@ -50,7 +50,7 @@ commit `b8f1bbc`). Status legend: ✅ shipped and tested · 🟡 scaffold/partia
 
 | Capability | Status | Notes |
 |---|---|---|
-| Live DB introspection | 🟡 | `sqlite://` URIs and `.db` files introspect all tables with declared PKs/FKs/NOT NULL and real row counts (`introspect_sqlite`). `postgresql://`/`postgres://` URIs do the same over a stdlib wire-protocol client (`introspect_postgres`, `datapi/pgwire.py`) covering all user schemas, catalog PKs/FKs/NOT NULL, and typed sampling. MySQL/MariaDB adapters remain planned. |
+| Live DB introspection | 🟢 | `sqlite://` URIs and `.db` files introspect all tables with declared PKs/FKs/NOT NULL and real row counts (`introspect_sqlite`). `postgresql://`/`postgres://` URIs do the same over a stdlib wire-protocol client (`introspect_postgres`, `datapi/pgwire.py`) covering all user schemas, catalog PKs/FKs/NOT NULL, and typed sampling. `mysql://`/`mariadb://` URIs introspect the connected schema via `introspect_mysql` + `datapi/mysqlwire.py` (TCP and Unix sockets, `mysql_native_password`/`caching_sha2_password`). |
 | Hosted drift-webhook GitHub App | ⬜ | Phase 3; `serve` scaffold is the first step. |
 | In-browser runtime (Pyodide WASM) | ⬜ | Phase 3. |
 | Scoped API keys (`API_KEYS` JSON map, read/write scopes) | ✅ | `API_KEY` legacy var grants both scopes; unknown key → 401, missing scope → 403. |

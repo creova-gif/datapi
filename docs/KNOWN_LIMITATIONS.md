@@ -15,11 +15,14 @@ PRODUCT_ROADMAP.md.
   possible; `--name` overrides help.
 - **Deterministic, not clever:** no statistical type refinement; a "mostly
   int with a stray string" column becomes str.
-- **Live DB introspection covers SQLite + PostgreSQL:** `postgresql://` URIs
-  connect via a stdlib wire client (trust/cleartext/MD5/SCRAM-SHA-256, TLS
-  optional) and read `information_schema` catalogs — it assumes a standard
-  catalog layout, samples ≤1000 rows/table, and does not support MySQL,
-  prepared-statement parameters, or multi-host URIs.
+- **Live DB introspection covers SQLite + PostgreSQL + MySQL/MariaDB:**
+  `postgresql://` URIs connect via a stdlib wire client (trust/cleartext/
+  MD5/SCRAM-SHA-256, TLS optional) and `mysql://`/`mariadb://` URIs via a
+  second stdlib wire client (TCP/Unix socket, `mysql_native_password` and
+  `caching_sha2_password` fast path). Both read `information_schema`
+  catalogs — they assume a standard catalog layout, sample ≤1000
+  rows/table, and do not support prepared-statement parameters,
+  multi-host URIs, or caching_sha2_password full RSA exchange.
 
 ## Generated services
 
