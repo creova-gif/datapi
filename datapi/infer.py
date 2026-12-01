@@ -6,13 +6,17 @@ Infers field types, nullability, primary keys, and enums from CSV, JSON, SQLite,
 import csv
 from datetime import date, datetime
 from decimal import Decimal
+import getpass
 import json
 import re
 import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
+from urllib.parse import parse_qs, unquote, urlparse
 import uuid
+
+from datapi.pgwire import PGConnection
 
 try:
     import duckdb as _duckdb
@@ -315,23 +319,71 @@ _SQLITE_TYPE_MAP = {
 }
 
 
+def is_postgres_uri(value: Union[str, Path]) -> bool:
+    s = str(value).lower()
+    return s.startswith("postgresql://") or s.startswith("postgres://")
+
+
+def parse_postgres_uri(uri: str) -> Dict[str, Any]:
+    """Parses a postgresql:// URI into PGConnection kwargs.
+
+    Supports libpq-style query parameters `host`, `port`, `user`, `password`,
+    `dbname`, and `sslmode`. A percent-encoded socket directory in the host
+    position (e.g. postgresql://%2Fvar%2Frun%2Fpostgresql/db) connects over a
+    Unix socket.
+    """
+    u = urlparse(str(uri))
+    if u.scheme.lower() not in ("postgresql", "postgres"):
+        raise ValueError(f"Not a PostgreSQL URI: {uri}")
+    query = parse_qs(u.query)
+    host = unquote(u.hostname or "") or query.get("host", ["localhost"])[0]
+    try:
+        port = u.port or int(query.get("port", ["5432"])[0])
+    except ValueError:
+        raise ValueError(f"Invalid port in PostgreSQL URI: {uri}") from None
+    user = unquote(u.username or "") or query.get("user", [getpass.getuser()])[0]
+    password = unquote(u.password or "") or query.get("password", [""])[0]
+    database = u.path.lstrip("/") or query.get("dbname", [user])[0]
+    sslmode = query.get("sslmode", ["prefer"])[0].lower()
+    if sslmode == "allow":
+        sslmode = "prefer"
+    elif sslmode in ("verify-ca", "verify-full"):
+        sslmode = "require"
+    if sslmode not in ("prefer", "require", "disable"):
+        raise ValueError(f"Unsupported sslmode '{sslmode}' in {uri}")
+    return {
+        "host": host,
+        "port": port,
+        "user": user,
+        "password": password,
+        "database": database,
+        "sslmode": sslmode,
+    }
+
+
 def resolve_db_uri(value: Union[str, Path]) -> Path:
     """Resolves a `--data` value that may be a database URI.
 
-    Supports `sqlite:///abs/path.db`, `sqlite://rel/path.db`, and `sqlite:path.db`.
-    Plain filesystem paths pass through unchanged. PostgreSQL/MySQL URIs are
-    rejected explicitly until wire-protocol adapters land.
+    Supports `sqlite:///abs/path.db`, `sqlite://rel/path.db`,
+    `sqlite:path.db`, `postgresql://`/`postgres://` URIs (returns the
+    database name as a display path), and plain filesystem paths.
+    MySQL/MariaDB URIs are rejected explicitly.
     """
     s = str(value)
-    for scheme in ("postgresql", "postgres", "mysql", "mariadb"):
-        if s.lower().startswith(f"{scheme}://") or s.lower().startswith(f"{scheme}:"):
+    if is_postgres_uri(s):
+        info = parse_postgres_uri(s)
+        return Path(info["database"] or info["user"] or "postgres")
+    lower = s.lower()
+    for scheme in ("mysql", "mariadb", "postgresql", "postgres"):
+        if lower.startswith(f"{scheme}:"):
             raise ValueError(
-                f"{scheme.upper()} introspection is not yet supported; "
-                "only sqlite:// URIs and file paths are implemented"
+                f"{scheme.upper()} introspection requires a "
+                f"{scheme}:// URI; only postgresql://, sqlite://, "
+                "and file paths are implemented"
             )
-    if s.lower().startswith("sqlite://"):
+    if lower.startswith("sqlite://"):
         s = s[len("sqlite://"):]
-    elif s.lower().startswith("sqlite:"):
+    elif lower.startswith("sqlite:"):
         s = s[len("sqlite:"):]
     while s.startswith("//"):
         s = s[1:]
@@ -346,20 +398,19 @@ def _sqlite_declared_type(decltype: str) -> Tuple[str, str, Optional[str]]:
     return ("str", "string", None)
 
 
-def _fields_from_declared_columns(
-    columns: List[Tuple], resource_name: str
-) -> Tuple[List[FieldDef], Optional[str], Dict[str, bool]]:
-    """Builds FieldDefs purely from PRAGMA table_info rows (empty-table fallback).
+def _fields_from_column_specs(
+    specs: List[Tuple[str, Tuple[str, str, Optional[str]], bool, bool]],
+    resource_name: str,
+) -> Tuple[List[FieldDef], Optional[str]]:
+    """Builds FieldDefs from (name, type_tuple, notnull, is_pk) specs.
 
-    Returns (fields, primary_key, notnull_by_field).
+    Shared empty-table fallback for live database introspection.
     """
     fields: List[FieldDef] = []
     pk_candidate: Optional[str] = None
-    notnull_by_field: Dict[str, bool] = {}
-    for _cid, name, decltype, notnull, _dflt, pk in columns:
+    for name, type_tuple, notnull, is_pk in specs:
         fname = _sanitize_field_name(name)
-        py_t, oapi_t, oapi_fmt = _sqlite_declared_type(decltype)
-        is_pk = pk > 0
+        py_t, oapi_t, oapi_fmt = type_tuple
         if is_pk and pk_candidate is None:
             pk_candidate = fname
         is_filter = is_pk or "status" in fname or "category" in fname or "type" in fname
@@ -376,11 +427,39 @@ def _fields_from_declared_columns(
                 non_null_count=0,
             )
         )
-        notnull_by_field[fname] = bool(notnull)
     if not pk_candidate and fields:
         fields[0].is_primary_key = True
         pk_candidate = fields[0].name
-    return fields, pk_candidate, notnull_by_field
+    return fields, pk_candidate
+
+
+def _fields_from_declared_columns(
+    columns: List[Tuple], resource_name: str
+) -> Tuple[List[FieldDef], Optional[str]]:
+    """Builds FieldDefs purely from PRAGMA table_info rows (empty-table fallback)."""
+    specs = [
+        (c[1], _sqlite_declared_type(c[2]), bool(c[3]), c[5] > 0)
+        for c in columns
+    ]
+    return _fields_from_column_specs(specs, resource_name)
+
+
+def _apply_declared_constraints(
+    schema: SchemaDef,
+    col_notnull: Dict[str, bool],
+    pk_fields: set,
+) -> None:
+    """Overlays declared NOT NULL / PRIMARY KEY onto inferred fields."""
+    for f in schema.fields:
+        if col_notnull.get(f.name):
+            f.nullable = False
+    if pk_fields:
+        pk_candidate = None
+        for f in schema.fields:
+            f.is_primary_key = f.name in pk_fields
+            if f.name in pk_fields and pk_candidate is None:
+                pk_candidate = f.name
+        schema.primary_key = pk_candidate or schema.primary_key
 
 
 def introspect_sqlite(source: Union[str, Path]) -> List[SchemaDef]:
@@ -427,19 +506,9 @@ def introspect_sqlite(source: Union[str, Path]) -> List[SchemaDef]:
         if rows:
             schema = infer_schema_from_records(rows, resource_name=resource_name)
             # Declared NOT NULL is authoritative over sample observation.
-            for f in schema.fields:
-                if col_notnull.get(f.name):
-                    f.nullable = False
-            # Declared PK overrides name-heuristic PK detection.
-            if pk_fields:
-                pk_candidate = None
-                for f in schema.fields:
-                    f.is_primary_key = f.name in pk_fields
-                    if f.name in pk_fields and pk_candidate is None:
-                        pk_candidate = f.name
-                schema.primary_key = pk_candidate or schema.primary_key
+            _apply_declared_constraints(schema, col_notnull, pk_fields)
         else:
-            fields, pk_candidate, _ = _fields_from_declared_columns(
+            fields, pk_candidate = _fields_from_declared_columns(
                 columns, resource_name
             )
             schema = SchemaDef(
@@ -478,6 +547,217 @@ def introspect_sqlite(source: Union[str, Path]) -> List[SchemaDef]:
         schemas.append(schema)
 
     conn.close()
+    return infer_multi_table_relationships(schemas)
+
+
+# information_schema data_type → (python_type, openapi_type, openapi_format).
+# Prefix-matched on the uppercased type name.
+_PG_TYPE_MAP = {
+    "SMALLINT": ("int", "integer", "int64"),
+    "INTEGER": ("int", "integer", "int64"),
+    "BIGINT": ("int", "integer", "int64"),
+    "SERIAL": ("int", "integer", "int64"),
+    "BIGSERIAL": ("int", "integer", "int64"),
+    "NUMERIC": ("float", "number", "float"),
+    "DECIMAL": ("float", "number", "float"),
+    "REAL": ("float", "number", "float"),
+    "DOUBLE": ("float", "number", "float"),
+    "MONEY": ("float", "number", "float"),
+    "BOOLEAN": ("bool", "boolean", None),
+    "BOOL": ("bool", "boolean", None),
+    "DATE": ("date", "string", "date"),
+    "UUID": ("str", "string", "uuid"),
+}
+
+_PG_INT_TYPES = {"smallint", "integer", "bigint"}
+_PG_FLOAT_TYPES = {"numeric", "real", "double precision", "money", "decimal"}
+
+
+def _pg_declared_type(data_type: str) -> Tuple[str, str, Optional[str]]:
+    token = (data_type or "").strip().upper()
+    if token.startswith("TIMESTAMP"):
+        return ("datetime", "string", "date-time")
+    for key, mapped in _PG_TYPE_MAP.items():
+        if token.startswith(key):
+            return mapped
+    return ("str", "string", None)
+
+
+def _pg_convert_value(text: Optional[str], data_type: str) -> Any:
+    """Converts a text-format wire value into a typed Python value."""
+    if text is None:
+        return None
+    dt = (data_type or "").strip().lower()
+    if dt == "boolean":
+        return text.strip().lower() in ("t", "true", "1", "yes", "on")
+    if dt in _PG_INT_TYPES:
+        try:
+            return int(text)
+        except ValueError:
+            return text
+    if dt in _PG_FLOAT_TYPES:
+        try:
+            return float(text)
+        except ValueError:
+            return text
+    if dt.startswith("timestamp"):
+        v = text.strip()
+        try:
+            return datetime.fromisoformat(v).isoformat()
+        except ValueError:
+            m = re.match(r"^(.*[+-]\d{2})$", v)
+            if m:
+                try:
+                    return datetime.fromisoformat(m.group(1) + ":00").isoformat()
+                except ValueError:
+                    pass
+            return v
+    return text
+
+
+def _pg_lit(value: str) -> str:
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def _pg_ident(value: str) -> str:
+    return '"' + str(value).replace('"', '""') + '"'
+
+
+def _pg_resource_name(schema_name: str, table_name: str) -> str:
+    raw = table_name if schema_name == "public" else f"{schema_name}_{table_name}"
+    return raw.rstrip("s").lower()
+
+
+def _introspect_pg_table(
+    conn: PGConnection, schema_name: str, table_name: str
+) -> SchemaDef:
+    _, col_rows = conn.query(
+        "SELECT column_name, data_type, is_nullable "
+        "FROM information_schema.columns "
+        f"WHERE table_schema = {_pg_lit(schema_name)} "
+        f"AND table_name = {_pg_lit(table_name)} "
+        "ORDER BY ordinal_position"
+    )
+    col_meta = [(n, dt, nul == "NO") for n, dt, nul in col_rows]
+    col_notnull = {_sanitize_field_name(n): nn for n, _dt, nn in col_meta}
+
+    _, pk_rows = conn.query(
+        "SELECT kcu.column_name "
+        "FROM information_schema.table_constraints tc "
+        "JOIN information_schema.key_column_usage kcu "
+        "ON tc.constraint_catalog = kcu.constraint_catalog "
+        "AND tc.constraint_schema = kcu.constraint_schema "
+        "AND tc.constraint_name = kcu.constraint_name "
+        "AND tc.table_name = kcu.table_name "
+        "WHERE tc.constraint_type = 'PRIMARY KEY' "
+        f"AND tc.table_schema = {_pg_lit(schema_name)} "
+        f"AND tc.table_name = {_pg_lit(table_name)}"
+    )
+    pk_raw = {r[0] for r in pk_rows}
+    pk_fields = {_sanitize_field_name(c) for c in pk_raw}
+
+    _, count_rows = conn.query(
+        f"SELECT COUNT(*) FROM {_pg_ident(schema_name)}.{_pg_ident(table_name)}"
+    )
+    row_count = int(count_rows[0][0]) if count_rows and count_rows[0] else 0
+
+    resource_name = _pg_resource_name(schema_name, table_name)
+    sample_cols, sample_data = conn.query(
+        f"SELECT * FROM {_pg_ident(schema_name)}.{_pg_ident(table_name)} LIMIT 1000"
+    )
+    type_by_col = {n: dt for n, dt, _nn in col_meta}
+    records = [
+        {
+            cname: _pg_convert_value(val, type_by_col.get(cname, ""))
+            for cname, val in zip(sample_cols, row)
+        }
+        for row in sample_data
+    ]
+
+    if records:
+        schema = infer_schema_from_records(records, resource_name=resource_name)
+        _apply_declared_constraints(schema, col_notnull, pk_fields)
+    else:
+        specs = [
+            (n, _pg_declared_type(dt), nn, n in pk_raw)
+            for n, dt, nn in col_meta
+        ]
+        fields, pk_candidate = _fields_from_column_specs(specs, resource_name)
+        schema = SchemaDef(
+            resource_name=resource_name,
+            plural_name=(
+                f"{resource_name}s"
+                if not resource_name.endswith("s")
+                else resource_name
+            ),
+            fields=fields,
+            primary_key=pk_candidate,
+            sample_records=[],
+        )
+
+    _, fk_rows = conn.query(
+        "SELECT kcu.column_name, ccu.table_schema, ccu.table_name, ccu.column_name "
+        "FROM information_schema.table_constraints tc "
+        "JOIN information_schema.key_column_usage kcu "
+        "ON tc.constraint_catalog = kcu.constraint_catalog "
+        "AND tc.constraint_schema = kcu.constraint_schema "
+        "AND tc.constraint_name = kcu.constraint_name "
+        "AND tc.table_name = kcu.table_name "
+        "JOIN information_schema.constraint_column_usage ccu "
+        "ON ccu.constraint_catalog = tc.constraint_catalog "
+        "AND ccu.constraint_schema = tc.constraint_schema "
+        "AND ccu.constraint_name = tc.constraint_name "
+        "WHERE tc.constraint_type = 'FOREIGN KEY' "
+        f"AND tc.table_schema = {_pg_lit(schema_name)} "
+        f"AND tc.table_name = {_pg_lit(table_name)}"
+    )
+    for child_col, p_schema, p_table, p_col in fk_rows:
+        fk = ForeignKeyDef(
+            field_name=_sanitize_field_name(child_col),
+            target_resource=_pg_resource_name(p_schema, p_table),
+            target_field=_sanitize_field_name(p_col) if p_col else "id",
+        )
+        if not any(
+            x.field_name == fk.field_name
+            and x.target_resource == fk.target_resource
+            for x in schema.foreign_keys
+        ):
+            schema.foreign_keys.append(fk)
+
+    schema.row_count = row_count
+    return schema
+
+
+def introspect_postgres(uri: str) -> List[SchemaDef]:
+    """Live introspection of a PostgreSQL database over the wire protocol.
+
+    Enumerates every user table across non-system schemas and returns one
+    SchemaDef per table, using the system catalogs for declared types,
+    primary keys, foreign keys, and nullability, COUNT(*) for row_count,
+    and up to 1000 sampled rows per table for value-level inference.
+    Requires no third-party drivers (stdlib `datapi.pgwire`).
+    """
+    params = parse_postgres_uri(uri)
+    conn = PGConnection(**params)
+    conn.connect()
+    try:
+        _, table_rows = conn.query(
+            "SELECT table_schema, table_name "
+            "FROM information_schema.tables "
+            "WHERE table_type = 'BASE TABLE' "
+            "AND table_schema <> 'information_schema' "
+            "AND table_schema NOT LIKE 'pg\\_%' "
+            "ORDER BY table_schema, table_name"
+        )
+        if not table_rows:
+            raise ValueError(
+                f"No tables found in PostgreSQL database '{params['database']}'"
+            )
+        schemas = [
+            _introspect_pg_table(conn, s, t) for s, t in table_rows
+        ]
+    finally:
+        conn.close()
     return infer_multi_table_relationships(schemas)
 
 

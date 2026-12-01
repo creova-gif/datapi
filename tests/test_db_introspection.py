@@ -56,9 +56,14 @@ class ResolveDbUriTests(unittest.TestCase):
         self.assertEqual(resolve_db_uri("examples/customers.csv"), Path("examples/customers.csv"))
 
     def test_remote_schemes_rejected(self):
-        for uri in ("postgresql://h/db", "mysql://h/db", "postgres://h/db"):
+        for uri in ("mysql://h/db", "mariadb://h/db", "postgres:dbname"):
             with self.assertRaises(ValueError):
                 resolve_db_uri(uri)
+
+    def test_postgres_uri_returns_db_name(self):
+        self.assertEqual(
+            resolve_db_uri("postgresql://u:p@h:5432/shop"), Path("shop")
+        )
 
 
 class IntrospectSqliteTests(unittest.TestCase):

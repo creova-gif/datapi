@@ -30,9 +30,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a resource with declared primary keys (`PRAGMA table_info`), real foreign
   keys (`PRAGMA foreign_key_list`), NOT NULL nullability, and `COUNT(*)`
   row counts, replacing first-table-only name-guessing. Works across
-  `inspect`, `generate`, and `docs`. PostgreSQL/MySQL URIs are rejected
-  with an explicit not-yet-supported error until wire-protocol adapters
-  land.
+  `inspect`, `generate`, and `docs`.
+- **Live PostgreSQL introspection**: `--data` now accepts
+  `postgresql://`/`postgres://` URIs — every user table across non-system
+  schemas becomes a resource with catalog-declared types, primary keys,
+  foreign keys, and NOT NULL constraints, `COUNT(*)` row counts, and
+  typed sampling (≤1000 rows/table). Implemented via `datapi/pgwire.py`,
+  a zero-dependency stdlib wire-protocol client supporting Unix sockets,
+  TCP, TLS negotiation, and trust/cleartext/MD5/SCRAM-SHA-256 auth.
+  Works across `inspect`, `generate`, and `docs`. MySQL/MariaDB URIs
+  remain rejected with an explicit not-yet-supported error.
 
 ## [0.2.0] - 2026-11-30
 
