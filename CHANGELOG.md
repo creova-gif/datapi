@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **OpenAPI-import mode (`datapi generate --openapi`)**: reverse direction —
+  feed an OpenAPI 3.x spec (`.json`, or `.yaml`/`.yml` with PyYAML) and
+  Datapi derives one resource per path item, resolves `$ref`s to
+  `components/schemas`, maps property types/formats/enums/required to
+  `FieldDef`s (camelCase → snake_case), prefers write-operation schemas,
+  carries the identifier field across read/write model splits so `/{id}`
+  routes stay usable, and infers cross-resource foreign keys. The result
+  feeds the standard pipeline: full CRUD FastAPI project, tests, SDKs,
+  Terraform. Custom non-CRUD operations are not reproduced.
 - **PostgreSQL storage backend (`--db postgres`)**: generated services can
   now persist to PostgreSQL instead of memory or SQLite. `datapi generate`
   vendors a zero-dependency stdlib wire client (`app/pgwire.py`, extended
