@@ -99,6 +99,34 @@ class TestJobScheduler(unittest.TestCase):
             time.sleep(0.02)
         self.assertLessEqual(peak, 2)
 
+    def test_per_tenant_limit_override(self):
+        active = {"vip": 0, "std": 0}
+        peak = {"vip": 0, "std": 0}
+        lock = threading.Lock()
+
+        def runner(job, jobs_dir, registry, timeout):
+            t = job["tenant_id"]
+            with lock:
+                active[t] += 1
+                peak[t] = max(peak[t], active[t])
+            time.sleep(0.05)
+            with lock:
+                active[t] -= 1
+
+        limits = {"vip": 1}
+        sched, _ = self._scheduler(
+            runner, max_per_tenant=2,
+            per_tenant_limit=lambda t: limits.get(t),
+        )
+        jobs = [_job("vip", f"v{i}") for i in range(3)] + [_job("std", f"s{i}") for i in range(3)]
+        for j in jobs:
+            self.assertTrue(sched.submit(j))
+        deadline = time.time() + 5
+        while sched.pending > 0 and time.time() < deadline:
+            time.sleep(0.02)
+        self.assertLessEqual(peak["vip"], 1)
+        self.assertLessEqual(peak["std"], 2)
+
     def test_queue_full_rejected(self):
         release = threading.Event()
 

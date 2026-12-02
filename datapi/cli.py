@@ -646,8 +646,10 @@ def build_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument(
         "--tenants",
         metavar="TENANTS_JSON",
-        help="Path to a tenants config enabling API-key auth and per-tenant job isolation "
-        "({'tenants': {'<id>': {'keys': ['dapi_...']}}}). Without it the scaffold stays unauthenticated.",
+        help="Path to a tenants config enabling API-key auth, per-tenant job isolation, "
+        "and plan limits "
+        "({'tenants': {'<id>': {'keys': ['dapi_...'], 'limits': {'jobs_per_day': 100, 'concurrent': 2}}}}). "
+        "Without it the scaffold stays unauthenticated.",
     )
     serve_parser.add_argument("--max-jobs", type=int, default=4, help="Global concurrent generation jobs (default: 4)")
     serve_parser.add_argument("--max-jobs-per-tenant", type=int, default=2, help="Concurrent generation jobs per tenant (default: 2)")

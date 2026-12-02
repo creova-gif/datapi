@@ -32,6 +32,7 @@ from datapi.infer import infer_from_file, infer_from_directory
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project
 from datapi.jobqueue import JobScheduler
+from datapi.metering import UsageMeter
 
 _MOCK_MAX = 1000
 _LOOPBACK_HOSTNAMES = {"localhost", "127.0.0.1", "::1"}
@@ -54,6 +55,14 @@ class TenantAuth:
         self._keys: Dict[str, str] = {}
         self.tenants: Dict[str, Dict[str, Any]] = tenants
         for tenant_id, cfg in tenants.items():
+            limits = cfg.get("limits") or {}
+            for name in ("jobs_per_day", "concurrent"):
+                if name in limits:
+                    value = limits[name]
+                    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+                        raise ValueError(
+                            f"tenant '{tenant_id}' limit '{name}' must be a positive integer"
+                        )
             for key in cfg.get("keys") or []:
                 digest = self._digest(key)
                 if digest:
@@ -86,6 +95,12 @@ class TenantAuth:
             if hmac.compare_digest(digest, known):
                 return tenant_id
         return None
+
+    def limits(self, tenant_id: Optional[str]) -> Dict[str, Any]:
+        """Plan limits for a tenant: {"jobs_per_day": int, "concurrent": int}."""
+        if tenant_id is None:
+            return {}
+        return dict(self.tenants.get(tenant_id, {}).get("limits") or {})
 
     def __len__(self) -> int:
         return len(self._keys)
@@ -252,6 +267,7 @@ def make_handler(
     registry: JobRegistry,
     auth: Optional[TenantAuth] = None,
     scheduler=None,
+    meter: Optional[UsageMeter] = None,
 ):
     class ServeHandler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -294,6 +310,12 @@ def make_handler(
             tenant = self._caller_tenant()
             if self.path == "/v1/jobs":
                 self._send_json(200, {"jobs": registry.list(tenant)})
+            elif self.path == "/v1/usage":
+                if meter is None:
+                    self._send_json(404, {"detail": "metering not enabled"})
+                else:
+                    limits = auth.limits(tenant) if auth is not None else {}
+                    self._send_json(200, meter.summary(tenant, limits))
             elif self.path.startswith("/v1/jobs/"):
                 job = registry.get(self.path.rsplit("/", 1)[-1])
                 if job is None or (auth is not None and job.get("tenant_id") != tenant):
@@ -324,6 +346,14 @@ def make_handler(
             if auth is not None and tenant is None:
                 self._send_json(401, {"detail": "invalid or missing API key"})
                 return
+            if meter is not None:
+                daily_limit = (auth.limits(tenant) if auth is not None else {}).get("jobs_per_day")
+                if daily_limit is not None and meter.jobs_on(tenant) >= int(daily_limit):
+                    self._send_json(
+                        429,
+                        {"detail": f"daily job quota exceeded ({daily_limit} jobs/day for this tenant)"},
+                    )
+                    return
             spec = self._read_json_body()
             if spec is None:
                 self._send_json(400, {"detail": "request body must be a JSON object"})
@@ -354,6 +384,8 @@ def make_handler(
                     target=run_generation, args=(job, jobs_dir, registry), daemon=True
                 )
                 thread.start()
+            if meter is not None:
+                meter.record_job(tenant)
             self._send_json(202, {"job_id": job["job_id"], "status": "queued"})
 
     return ServeHandler
@@ -371,6 +403,10 @@ def serve(
 ) -> None:
     jobs_dir.mkdir(parents=True, exist_ok=True)
     registry = JobRegistry(db_path=jobs_dir / "jobs.db")
+    meter = UsageMeter(jobs_dir / "metering.db")
+    per_tenant_limit = None
+    if auth is not None:
+        per_tenant_limit = lambda t: auth.limits(t).get("concurrent")
     scheduler = JobScheduler(
         run_generation,
         jobs_dir,
@@ -379,8 +415,11 @@ def serve(
         max_per_tenant=max_per_tenant,
         max_queue=max_queue,
         timeout_seconds=timeout_seconds,
+        per_tenant_limit=per_tenant_limit,
     )
-    httpd = ThreadingHTTPServer((host, port), make_handler(jobs_dir, registry, auth, scheduler))
+    httpd = ThreadingHTTPServer(
+        (host, port), make_handler(jobs_dir, registry, auth, scheduler, meter)
+    )
     if auth is not None:
         print(f"   Tenants:  {len(auth.tenants)} configured ({len(auth)} API keys)")
     if host not in _LOOPBACK_HOSTNAMES:
