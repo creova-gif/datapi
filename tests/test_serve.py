@@ -704,6 +704,41 @@ class TestServeAdmin(unittest.TestCase):
         status, _ = self._request("POST", "/v1/admin/gc")
         self.assertEqual(status, 401)
 
+    def test_admin_audit_log(self):
+        # An admin mutation and a rejected request both land in audit.log.
+        self._request("PUT", "/v1/admin/tenants/auditco", {"name": "A"}, token=self.ADMIN)
+        self._request("GET", "/v1/admin/tenants")  # 401, still audited
+        audit_path = self.jobs_dir / "audit.log"
+        entries = [
+            json.loads(line)
+            for line in audit_path.read_text().splitlines()
+        ]
+        self.assertTrue(entries)
+        last_two = entries[-2:]
+        self.assertEqual(last_two[0]["method"], "PUT")
+        self.assertIn("/v1/admin/tenants/auditco", last_two[0]["path"])
+        self.assertEqual(last_two[0]["status"], 200)
+        self.assertEqual(last_two[1]["status"], 401)
+        for entry in entries:
+            self.assertIn("ts", entry)
+            self.assertIn("ip", entry)
+
+    def test_admin_audit_endpoint_tail(self):
+        status, body = self._request("GET", "/v1/admin/audit?tail=3", token=self.ADMIN)
+        self.assertEqual(status, 200)
+        self.assertLessEqual(len(body["audit"]), 3)
+        # The audit read itself is audited — but not returned in its own tail.
+        status, body = self._request("GET", "/v1/admin/audit", token=self.ADMIN)
+        self.assertEqual(status, 200)
+        self.assertTrue(body["audit"])
+        self.assertEqual(body["audit"][-1]["path"], "/v1/admin/audit?tail=3")
+
+    def test_non_admin_paths_not_audited(self):
+        before = (self.jobs_dir / "audit.log").read_text().count("\n")
+        self._request("GET", "/v1/jobs", token="dapi_acme_secret")
+        after = (self.jobs_dir / "audit.log").read_text().count("\n")
+        self.assertEqual(before, after)
+
 
 class TestServeWebhooks(unittest.TestCase):
     """GitHub drift webhooks: HMAC-verified push -> drift-detection job."""
