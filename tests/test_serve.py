@@ -5,6 +5,8 @@ import hmac
 import http.client
 import io
 import json
+import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -13,7 +15,7 @@ import zipfile
 from pathlib import Path
 
 from datapi.infer import infer_from_file
-from datapi.serve import JobRegistry, TenantAuth, make_handler
+from datapi.serve import JobRegistry, TenantAuth, _wrap_tls, make_handler
 from datapi.subscriptions import SubscriptionStore, schema_to_dict
 from http.server import ThreadingHTTPServer
 
@@ -1027,6 +1029,56 @@ class TestServeWebhooks(unittest.TestCase):
         finally:
             httpd.shutdown()
             httpd.server_close()
+
+
+@unittest.skipUnless(shutil.which("openssl"), "openssl required to mint a test cert")
+class TestServeTLS(unittest.TestCase):
+    """--tls-cert/--tls-key wrap the listening socket; HTTPS works end-to-end."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.TemporaryDirectory()
+        root = Path(cls._tmpdir.name)
+        cls.cert = root / "cert.pem"
+        cls.key = root / "key.pem"
+        subprocess.run(
+            [
+                "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", str(cls.key), "-out", str(cls.cert),
+                "-days", "1", "-subj", "/CN=localhost",
+            ],
+            check=True, capture_output=True,
+        )
+        cls.jobs_dir = root / "jobs"
+        cls.jobs_dir.mkdir()
+        cls.registry = JobRegistry()
+        cls.httpd = ThreadingHTTPServer(
+            ("127.0.0.1", 0), make_handler(cls.jobs_dir, cls.registry)
+        )
+        _wrap_tls(cls.httpd, str(cls.cert), str(cls.key))
+        cls.port = cls.httpd.server_address[1]
+        cls._thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls._thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        cls._tmpdir.cleanup()
+
+    def test_https_healthz(self):
+        import ssl as _ssl
+
+        ctx = _ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = _ssl.CERT_NONE
+        conn = http.client.HTTPSConnection("127.0.0.1", self.port, timeout=10, context=ctx)
+        conn.request("GET", "/healthz")
+        res = conn.getresponse()
+        body = json.loads(res.read())
+        conn.close()
+        self.assertEqual(res.status, 200)
+        self.assertEqual(body["status"], "healthy")
 
 
 if __name__ == "__main__":

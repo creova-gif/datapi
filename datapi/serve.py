@@ -26,6 +26,7 @@ import secrets
 import signal
 import shutil
 import sqlite3
+import ssl
 import tempfile
 import threading
 import time
@@ -1224,6 +1225,13 @@ def make_handler(
     return ServeHandler
 
 
+def _wrap_tls(httpd: ThreadingHTTPServer, cert_path: str, key_path: str) -> None:
+    """Wraps the server's listening socket in TLS (stdlib ssl)."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(certfile=cert_path, keyfile=key_path)
+    httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
+
+
 def serve(
     host: str,
     port: int,
@@ -1243,6 +1251,8 @@ def serve(
     shutdown_grace_seconds: float = 10.0,
     github_app_id: Optional[str] = None,
     github_app_key: Optional[str] = None,
+    tls_cert: Optional[str] = None,
+    tls_key: Optional[str] = None,
 ) -> None:
     jobs_dir.mkdir(parents=True, exist_ok=True)
     registry = JobRegistry(db_path=jobs_dir / "jobs.db")
@@ -1282,6 +1292,10 @@ def serve(
             github_app_id=github_app_id, github_app_key=github_app_key,
         ),
     )
+    if tls_cert or tls_key:
+        if not (tls_cert and tls_key):
+            raise ValueError("--tls-cert and --tls-key must be set together")
+        _wrap_tls(httpd, tls_cert, tls_key)
     if auth is not None:
         print(f"   Tenants:  {len(auth.tenants)} configured ({len(auth)} API keys)")
     if admin_key:
@@ -1298,7 +1312,8 @@ def serve(
             "keep it on 127.0.0.1 unless you know what you are doing."
         )
     print("\n🌐 datapi serve — local hosted-platform scaffold")
-    print(f"   URL:      http://{host}:{port}")
+    scheme = "https" if tls_cert else "http"
+    print(f"   URL:      {scheme}://{host}:{port}")
     print(f"   Jobs dir: {jobs_dir}")
     print("   POST /v1/generate  {'data': '/abs/path/data.csv', 'auth': true}")
     print("   GET  /v1/jobs/{id}  |  /v1/jobs  |  /healthz")
