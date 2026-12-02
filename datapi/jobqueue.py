@@ -108,7 +108,15 @@ class JobScheduler:
         with self._pending_lock:
             self._pending -= 1
 
+    def cancel(self, job_id: str) -> bool:
+        """Best-effort kill of a running job's worker; False if unsupported."""
+        cancel = getattr(self._runner, "cancel", None)
+        return bool(cancel(job_id)) if cancel is not None else False
+
     def _invoke(self, job: Dict[str, Any]) -> None:
+        current = self.registry.get(job["job_id"])
+        if current is not None and current.get("status") == "cancelled":
+            return
         self._runner(job, self.jobs_dir, self.registry, self.timeout_seconds)
 
 
@@ -128,6 +136,20 @@ class ProcessJobRunner:
 
     def __init__(self, python_executable: Optional[str] = None):
         self._python = python_executable or sys.executable
+        self._procs: Dict[str, subprocess.Popen] = {}
+        self._procs_lock = threading.Lock()
+
+    def cancel(self, job_id: str) -> bool:
+        """Kills the live worker subprocess for ``job_id`` if one exists."""
+        with self._procs_lock:
+            proc = self._procs.get(job_id)
+        if proc is None or proc.poll() is not None:
+            return False
+        try:
+            proc.kill()
+        except (ProcessLookupError, OSError):
+            return False
+        return True
 
     def __call__(
         self,
@@ -156,6 +178,8 @@ class ProcessJobRunner:
             stderr=subprocess.PIPE,
             text=True,
         )
+        with self._procs_lock:
+            self._procs[job_id] = proc
         try:
             _, stderr = proc.communicate(input=json.dumps(payload), timeout=timeout_seconds)
         except subprocess.TimeoutExpired:
@@ -166,6 +190,12 @@ class ProcessJobRunner:
                 status="timeout",
                 error=f"exceeded {timeout_seconds}s job timeout (worker killed)",
             )
+            return
+        finally:
+            with self._procs_lock:
+                self._procs.pop(job_id, None)
+        if registry.is_cancelled(job_id):
+            registry.update(job_id, status="cancelled")
             return
         try:
             result = json.loads(result_path.read_text(encoding="utf-8"))

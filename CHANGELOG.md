@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Job cancellation for `datapi serve`**: `POST /v1/jobs/{id}/cancel`
+  marks a queued/running job `cancelled` (409 otherwise, tenant-scoped,
+  same Origin gate). Queued jobs are skipped at invoke time;
+  `ProcessJobRunner.cancel()` kills the live worker subprocess;
+  thread-mode jobs abort cooperatively at pipeline-stage boundaries via a
+  new `should_abort` hook in `serve.build_project()`. Cancellation state
+  is in-memory (`JobRegistry._cancelled`) — it does not persist across
+  restarts.
 - **Artifact download for `datapi serve` jobs**: `GET
   /v1/jobs/{id}/download` streams the generated project as a zip
   (`application/zip`, `datapi-<job_id>.zip`) for succeeded jobs — remote

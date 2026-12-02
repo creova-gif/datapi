@@ -196,6 +196,60 @@ class TestProcessJobRunner(unittest.TestCase):
             self.assertTrue(done["error"])
 
 
+class TestJobCancellation(unittest.TestCase):
+    def test_queued_job_skipped_after_cancel(self):
+        release = threading.Event()
+        invoked = []
+
+        blocker_id = [None]
+
+        def runner(job, jobs_dir, registry, timeout):
+            invoked.append(job["job_id"])
+            if job["job_id"] == blocker_id[0]:
+                release.wait(5)
+
+        with tempfile.TemporaryDirectory() as td:
+            reg = JobRegistry()
+            sched = JobScheduler(runner, Path(td), reg, max_global=1, max_per_tenant=None, max_queue=10)
+            blocker = reg.create({"data": "/tmp/x.csv"})
+            blocker_id[0] = blocker["job_id"]
+            target = reg.create({"data": "/tmp/x.csv"})
+            self.assertTrue(sched.submit(blocker))
+            time.sleep(0.05)  # blocker occupies the single slot
+            self.assertTrue(sched.submit(target))
+            reg.request_cancel(target["job_id"])
+            release.set()
+            deadline = time.time() + 5
+            while sched.pending > 0 and time.time() < deadline:
+                time.sleep(0.02)
+            self.assertNotIn(target["job_id"], invoked)
+            self.assertEqual(reg.get(target["job_id"])["status"], "cancelled")
+
+    def test_process_runner_cancel_kills_worker(self):
+        with tempfile.TemporaryDirectory() as td:
+            # Large enough input that generation takes measurable time.
+            csv = Path(td) / "big.csv"
+            csv.write_text("id,name\n" + "".join(f"{i},row{i}\n" for i in range(300000)))
+            reg = JobRegistry()
+            runner = ProcessJobRunner()
+            job = reg.create({"data": str(csv)})
+            th = threading.Thread(target=runner, args=(job, Path(td), reg, 120), daemon=True)
+            th.start()
+            # Wait until the worker subprocess is registered, then cancel.
+            deadline = time.time() + 10
+            while time.time() < deadline and job["job_id"] not in runner._procs:
+                time.sleep(0.02)
+            self.assertIn(job["job_id"], runner._procs)
+            reg.request_cancel(job["job_id"])
+            self.assertTrue(runner.cancel(job["job_id"]))
+            th.join(15)
+            self.assertEqual(reg.get(job["job_id"])["status"], "cancelled")
+
+    def test_process_runner_cancel_without_proc(self):
+        runner = ProcessJobRunner()
+        self.assertFalse(runner.cancel("nonexistent"))
+
+
 class TestJobTimeout(unittest.TestCase):
     def test_cooperative_timeout_marks_job(self):
         with tempfile.TemporaryDirectory() as td:

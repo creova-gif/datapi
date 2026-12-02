@@ -29,7 +29,7 @@ import uuid
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from urllib.parse import urlparse
 
@@ -144,6 +144,7 @@ class JobRegistry:
     def __init__(self, db_path: Optional[Path] = None):
         self._lock = threading.Lock()
         self._jobs: Dict[str, Dict[str, Any]] = {}
+        self._cancelled: set = set()
         self._db_path = Path(db_path) if db_path else None
         if self._db_path is not None:
             self._db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -221,9 +222,24 @@ class JobRegistry:
                 self._jobs[job_id].update(fields)
                 self._persist(self._jobs[job_id])
 
+    def request_cancel(self, job_id: str) -> None:
+        """Marks a live job cancelled; runners check ``is_cancelled``."""
+        with self._lock:
+            self._cancelled.add(job_id)
+            if job_id in self._jobs:
+                self._jobs[job_id]["status"] = "cancelled"
+                self._persist(self._jobs[job_id])
+
+    def is_cancelled(self, job_id: str) -> bool:
+        return job_id in self._cancelled
+
 
 class JobTimeoutError(Exception):
     """Raised when a job's cooperative deadline passes mid-pipeline."""
+
+
+class JobCancelledError(Exception):
+    """Raised when a job is cancelled between pipeline stages."""
 
 
 def build_project(
@@ -232,33 +248,37 @@ def build_project(
     tenant_id: Optional[str],
     job_id: str,
     deadline: Optional[float] = None,
+    should_abort: Optional[Callable[[], bool]] = None,
 ):
     """Runs infer -> plan -> generate for one job.
 
     Returns ``(out_dir, files)``. ``deadline`` is a ``time.monotonic()``
-    checkpoint checked between pipeline stages; exceeding it raises
-    ``JobTimeoutError``. Used by both the in-process thread runner and the
-    isolated subprocess worker (``datapi.jobworker``).
+    checkpoint and ``should_abort`` a callable checked between pipeline
+    stages; exceeding the deadline raises ``JobTimeoutError``, a true
+    ``should_abort`` raises ``JobCancelledError``. Used by both the
+    in-process thread runner and the isolated subprocess worker
+    (``datapi.jobworker``).
     """
 
-    def _expired() -> bool:
-        return deadline is not None and time.monotonic() > deadline
+    def _check() -> None:
+        if deadline is not None and time.monotonic() > deadline:
+            raise JobTimeoutError("job timeout exceeded")
+        if should_abort is not None and should_abort():
+            raise JobCancelledError("job cancelled")
 
     data_path = Path(spec["data"])
     if data_path.is_dir():
         schemas = infer_from_directory(data_path)
     else:
         schemas = infer_from_file(data_path, resource_name=spec.get("name"))
-    if _expired():
-        raise JobTimeoutError("job timeout exceeded")
+    _check()
     plan = create_api_plan(
         schemas,
         intent=spec.get("intent"),
         auth_enabled=bool(spec.get("auth")),
         mock_count=int(spec.get("mock") or 0),
     )
-    if _expired():
-        raise JobTimeoutError("job timeout exceeded")
+    _check()
     tenant_dir = _DEFAULT_TENANT_DIR if not tenant_id else tenant_id
     out_dir = (jobs_dir / tenant_dir / job_id).resolve()
     files = generate_project(plan, out_dir)
@@ -282,21 +302,34 @@ def run_generation(
     spec = job["spec"]
     deadline = time.monotonic() + timeout_seconds if timeout_seconds is not None else None
 
+    if registry.is_cancelled(job_id):
+        return
     registry.update(job_id, status="running")
     try:
         out_dir, files = build_project(
-            spec, jobs_dir, job.get("tenant_id"), job_id, deadline=deadline
+            spec,
+            jobs_dir,
+            job.get("tenant_id"),
+            job_id,
+            deadline=deadline,
+            should_abort=lambda: registry.is_cancelled(job_id),
         )
+        if registry.is_cancelled(job_id):
+            return
         registry.update(
             job_id,
             status="succeeded",
             output_dir=str(out_dir),
             files=sorted(files.keys()),
         )
+    except JobCancelledError:
+        registry.update(job_id, status="cancelled")
     except JobTimeoutError:
-        registry.update(job_id, status="timeout", error=f"exceeded {timeout_seconds}s job timeout")
+        if not registry.is_cancelled(job_id):
+            registry.update(job_id, status="timeout", error=f"exceeded {timeout_seconds}s job timeout")
     except Exception as exc:  # job boundary: record failure, keep server alive
-        registry.update(job_id, status="failed", error=str(exc))
+        if not registry.is_cancelled(job_id):
+            registry.update(job_id, status="failed", error=str(exc))
 
 
 def make_handler(
@@ -337,6 +370,28 @@ def make_handler(
             except (json.JSONDecodeError, UnicodeDecodeError):
                 return None
             return payload if isinstance(payload, dict) else None
+
+        def _cancel_job(self) -> None:
+            job_id = self.path[len("/v1/jobs/"):-len("/cancel")]
+            if not job_id or "/" in job_id:
+                self._send_json(404, {"detail": "not found"})
+                return
+            tenant = self._caller_tenant()
+            if auth is not None and tenant is None:
+                self._send_json(401, {"detail": "invalid or missing API key"})
+                return
+            job = registry.get(job_id)
+            if job is None or (auth is not None and job.get("tenant_id") != tenant):
+                self._send_json(404, {"detail": "job not found"})
+                return
+            if job.get("status") not in ("queued", "running"):
+                self._send_json(409, {"detail": f"job cannot be cancelled from status '{job.get('status')}'"})
+                return
+            registry.request_cancel(job_id)
+            worker_killed = scheduler.cancel(job_id) if scheduler is not None else False
+            self._send_json(
+                200, {"job_id": job_id, "status": "cancelled", "worker_killed": worker_killed}
+            )
 
         def _send_job_download(self, job_id: str, tenant: Optional[str]) -> None:
             """Streams the generated project for a succeeded job as a zip."""
@@ -463,18 +518,24 @@ def make_handler(
                 self._send_json(404, {"detail": "not found"})
 
         def do_POST(self):
-            if self.path != "/v1/generate":
-                self._send_json(404, {"detail": "not found"})
-                return
-            # The scaffold has no auth, so job submission must not be reachable
-            # from a browser: requiring a JSON Content-Type makes every request
-            # a CORS preflight, and a non-loopback Origin is rejected outright.
+            # Same CSRF gate as /v1/generate: bodyless cancel POSTs are also
+            # reachable from cross-origin browser forms, so reject foreign
+            # Origins before doing anything else.
             origin = self.headers.get("Origin")
             if origin:
                 origin_host = urlparse(origin).hostname
                 if origin_host not in _LOOPBACK_HOSTNAMES:
                     self._send_json(403, {"detail": "cross-origin submissions are not allowed"})
                     return
+            if self.path.startswith("/v1/jobs/") and self.path.endswith("/cancel"):
+                self._cancel_job()
+                return
+            if self.path != "/v1/generate":
+                self._send_json(404, {"detail": "not found"})
+                return
+            # Requiring a JSON or multipart Content-Type keeps every request a
+            # CORS preflight for browsers; combined with the Origin check above
+            # this stops cross-site form posts to the unauthenticated scaffold.
             content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             is_json = content_type == "application/json"
             is_multipart = content_type == "multipart/form-data"
