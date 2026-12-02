@@ -460,6 +460,8 @@ def cmd_serve(args: argparse.Namespace) -> None:
     webhook_secret = getattr(args, "webhook_secret", None)
     if webhook_secret and subscriptions is None:
         print("⚠️  --webhook-secret set but no --subscriptions file; /v1/hooks/github stays disabled")
+    if bool(args.github_app_id) != bool(args.github_app_key):
+        print("⚠️  --github-app-id and --github-app-key must be set together; auto-PR stays disabled")
     serve(
         host=args.host,
         port=args.port,
@@ -477,6 +479,8 @@ def cmd_serve(args: argparse.Namespace) -> None:
         retain_seconds=(args.retain_days * 86400) if args.retain_days else None,
         gc_interval_seconds=args.gc_interval_hours * 3600,
         shutdown_grace_seconds=args.shutdown_grace,
+        github_app_id=args.github_app_id,
+        github_app_key=args.github_app_key,
     )
 
 
@@ -710,6 +714,20 @@ def build_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument("--shutdown-grace", type=float, default=10, help="Seconds to wait for in-flight jobs on SIGINT/SIGTERM before killing workers (default: 10; 0 kills immediately)")
     serve_parser.add_argument("--max-upload-mb", type=int, default=50, help="Max multipart upload size in MiB for POST /v1/generate (default: 50)")
     serve_parser.add_argument("--job-runner", choices=["process", "thread"], default="process", help="Job execution isolation: 'process' runs each job in a python -m datapi.jobworker subprocess with a hard timeout kill; 'thread' runs in-process with cooperative timeouts (default: process)")
+    serve_parser.add_argument(
+        "--github-app-id",
+        default=os.environ.get("DATAPI_GITHUB_APP_ID"),
+        metavar="APP_ID",
+        help="GitHub App ID for auto-PR creation on drift jobs "
+        "(or set DATAPI_GITHUB_APP_ID). Requires --github-app-key.",
+    )
+    serve_parser.add_argument(
+        "--github-app-key",
+        default=os.environ.get("DATAPI_GITHUB_APP_KEY"),
+        metavar="PEM_PATH",
+        help="Path to the GitHub App RSA private key (PEM) used to sign "
+        "installation JWTs (or set DATAPI_GITHUB_APP_KEY). Requires --github-app-id.",
+    )
     serve_parser.add_argument(
         "--admin-key",
         default=os.environ.get("DATAPI_ADMIN_KEY"),

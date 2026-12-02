@@ -26,6 +26,7 @@ import secrets
 import signal
 import shutil
 import sqlite3
+import tempfile
 import threading
 import time
 import uuid
@@ -45,6 +46,7 @@ from datapi.patcher import generate_pr_markdown, patch_consumer_directory
 from datapi.jobqueue import JobScheduler, ProcessJobRunner
 from datapi.metering import UsageMeter
 from datapi.multipart import MultipartError, parse_multipart
+from datapi.githubapp import GitHubAppClient, GitHubError
 from datapi.subscriptions import SubscriptionStore, schema_from_dict, schema_to_dict
 
 _MOCK_MAX = 1000
@@ -465,6 +467,59 @@ def gc_artifacts(
     return stats
 
 
+def _open_consumer_pr(
+    consumer_dir: str,
+    diff,
+    patches: Dict[str, str],
+    consumer_repo: str,
+    github: Dict[str, str],
+    spec: Dict[str, Any],
+    out_dir: Path,
+) -> Dict[str, Any]:
+    """Applies consumer patches in a temp copy and opens a GitHub PR.
+
+    ``consumer_dir`` is never mutated — patches are applied to a scratch
+    copy so the next drift diff still sees the original sources. Returns
+    a result dict recorded in ``drift_report.json``; never raises.
+    """
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td) / "consumer"
+            shutil.copytree(consumer_dir, work)
+            applied = patch_consumer_directory(work, diff, apply=True)
+            contents: Dict[str, str] = {}
+            for src in applied:
+                rel = Path(src).relative_to(work)
+                contents[rel.as_posix()] = (work / rel).read_text(encoding="utf-8")
+        if not contents:
+            return {"status": "skipped", "reason": "no consumer files changed"}
+        pr_body = (out_dir / "pr_body.md").read_text(encoding="utf-8")
+        client = GitHubAppClient(
+            app_id=github["app_id"],
+            private_key_path=github["key_path"],
+            api_base=github.get("api_base", "https://api.github.com"),
+        )
+        title = f"datapi drift: schema changes in {spec.get('repo') or consumer_repo}"
+        pr = client.create_pull_request(
+            consumer_repo,
+            contents,
+            title=title,
+            body=pr_body,
+            base=spec.get("pr_base") or None,
+        )
+        return {
+            "status": "opened",
+            "url": pr.get("html_url"),
+            "number": pr.get("number"),
+            "repo": consumer_repo,
+            "files": sorted(contents),
+        }
+    except (GitHubError, OSError, ValueError) as exc:
+        return {"status": "error", "error": str(exc)}
+    except Exception as exc:  # PR creation is best-effort; drift still succeeds
+        return {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
+
+
 def run_drift(
     spec: Dict[str, Any],
     jobs_dir: Path,
@@ -537,6 +592,18 @@ def run_drift(
             json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
         )
         files["patches/manifest.json"] = True
+
+        consumer_repo = spec.get("consumer_repo")
+        github = spec.get("github")
+        if spec.get("auto_pr") and consumer_repo and github and patches:
+            _check()
+            report["pull_request"] = _open_consumer_pr(
+                consumer_dir, diff, patches, consumer_repo, github,
+                spec, out_dir,
+            )
+            (out_dir / "drift_report.json").write_text(
+                json.dumps(report, indent=2) + "\n", encoding="utf-8"
+            )
 
     if spec.get("update_baseline"):
         baseline_path.write_text(
@@ -617,6 +684,8 @@ def make_handler(
     subscriptions: Optional[SubscriptionStore] = None,
     webhook_secret: Optional[str] = None,
     artifact_ttl_seconds: Optional[float] = None,
+    github_app_id: Optional[str] = None,
+    github_app_key: Optional[str] = None,
 ):
     admin_digest = (
         hashlib.sha256(admin_key.encode("utf-8")).hexdigest() if admin_key else None
@@ -990,8 +1059,21 @@ def make_handler(
                     "repo": repo,
                     "head_sha": after,
                     "consumer_dir": sub.get("consumer_dir"),
+                    "consumer_repo": sub.get("consumer_repo"),
+                    "auto_pr": bool(sub.get("auto_pr")),
+                    "pr_base": sub.get("pr_base"),
                     "update_baseline": bool(sub.get("update_baseline")),
                 }
+                if (
+                    spec["auto_pr"]
+                    and spec["consumer_repo"]
+                    and github_app_id
+                    and github_app_key
+                ):
+                    spec["github"] = {
+                        "app_id": github_app_id,
+                        "key_path": github_app_key,
+                    }
                 job = registry.create(spec, tenant_id=sub.get("tenant_id"))
                 if scheduler is not None:
                     accepted = scheduler.submit(job)
@@ -1151,6 +1233,8 @@ def serve(
     retain_seconds: Optional[float] = None,
     gc_interval_seconds: float = 6 * 3600,
     shutdown_grace_seconds: float = 10.0,
+    github_app_id: Optional[str] = None,
+    github_app_key: Optional[str] = None,
 ) -> None:
     jobs_dir.mkdir(parents=True, exist_ok=True)
     registry = JobRegistry(db_path=jobs_dir / "jobs.db")
@@ -1187,6 +1271,7 @@ def serve(
         make_handler(
             jobs_dir, registry, auth, scheduler, meter, max_upload_bytes,
             admin_key, subscriptions, webhook_secret, retain_seconds,
+            github_app_id=github_app_id, github_app_key=github_app_key,
         ),
     )
     if auth is not None:

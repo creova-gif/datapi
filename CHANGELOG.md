@@ -10,6 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Auto-PR creation for drift jobs**: subscriptions gain `auto_pr` +
+  `consumer_repo` (+ optional `pr_base`); with `--github-app-id` /
+  `--github-app-key` (or `DATAPI_GITHUB_APP_ID`/`DATAPI_GITHUB_APP_KEY`)
+  configured, a drift job with consumer patches applies them to a scratch
+  copy of `consumer_dir` and opens a PR on the consumer repo via the new
+  stdlib `datapi/githubapp.py` client (App JWT RS256-signed via the
+  `openssl` binary → installation token → Contents/Refs/Pulls API).
+  Outcome is recorded in `drift_report.json` (`pull_request`:
+  opened/skipped/error) and never fails the drift job; the consumer_dir
+  mirror is never mutated.
 - **Graceful shutdown for `datapi serve`**: SIGINT/SIGTERM now stop the
   HTTP server and drain the job scheduler — `--shutdown-grace` seconds
   (default 10) for in-flight jobs to finish, then surviving workers are
