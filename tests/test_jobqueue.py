@@ -250,6 +250,72 @@ class TestJobCancellation(unittest.TestCase):
         self.assertFalse(runner.cancel("nonexistent"))
 
 
+class TestJobSchedulerShutdown(unittest.TestCase):
+    def test_shutdown_fails_live_jobs_and_stops_accepting(self):
+        release = threading.Event()
+
+        def runner(job, jobs_dir, registry, timeout):
+            release.wait(10)
+
+        with tempfile.TemporaryDirectory() as td:
+            reg = JobRegistry()
+            sched = JobScheduler(
+                runner, Path(td), reg,
+                max_global=1, max_per_tenant=None, max_queue=10,
+            )
+            job = reg.create({"data": "/tmp/x.csv"})
+            self.assertTrue(sched.submit(job))
+            deadline = time.time() + 5
+            while sched.running == 0 and time.time() < deadline:
+                time.sleep(0.02)
+            sched.shutdown(grace_seconds=0.2)
+            release.set()
+            self.assertFalse(sched.submit(_job(job_id="late")))
+            done = reg.get(job["job_id"])
+            self.assertEqual(done["status"], "failed")
+            self.assertEqual(done["error"], "server shutdown")
+
+    def test_shutdown_lets_fast_jobs_finish_within_grace(self):
+        def runner(job, jobs_dir, registry, timeout):
+            registry.update(job["job_id"], status="succeeded")
+
+        with tempfile.TemporaryDirectory() as td:
+            reg = JobRegistry()
+            sched = JobScheduler(
+                runner, Path(td), reg,
+                max_global=1, max_per_tenant=None, max_queue=10,
+            )
+            job = reg.create({"data": "/tmp/x.csv"})
+            self.assertTrue(sched.submit(job))
+            sched.shutdown(grace_seconds=5)
+            self.assertEqual(reg.get(job["job_id"])["status"], "succeeded")
+
+    def test_process_runner_shutdown_kills_workers(self):
+        with tempfile.TemporaryDirectory() as td:
+            csv = Path(td) / "big.csv"
+            csv.write_text("id,name\n" + "".join(f"{i},row{i}\n" for i in range(300000)))
+            reg = JobRegistry()
+            runner = ProcessJobRunner()
+            sched = JobScheduler(
+                runner, Path(td), reg,
+                max_global=1, max_per_tenant=None, max_queue=10, timeout_seconds=120,
+            )
+            job = reg.create({"data": str(csv)})
+            self.assertTrue(sched.submit(job))
+            deadline = time.time() + 10
+            while job["job_id"] not in runner._procs and time.time() < deadline:
+                time.sleep(0.02)
+            sched.shutdown(grace_seconds=0.2)
+            done = reg.get(job["job_id"])
+            self.assertIn(done["status"], ("failed", "cancelled"))
+            # The runner thread reaps the killed proc and pops _procs
+            # asynchronously after shutdown returns.
+            deadline = time.time() + 5
+            while runner._procs and time.time() < deadline:
+                time.sleep(0.05)
+            self.assertFalse(runner._procs)
+
+
 class TestJobTimeout(unittest.TestCase):
     def test_cooperative_timeout_marks_job(self):
         with tempfile.TemporaryDirectory() as td:

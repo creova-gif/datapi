@@ -23,6 +23,7 @@ import io
 import json
 import re
 import secrets
+import signal
 import shutil
 import sqlite3
 import threading
@@ -1149,6 +1150,7 @@ def serve(
     webhook_secret: Optional[str] = None,
     retain_seconds: Optional[float] = None,
     gc_interval_seconds: float = 6 * 3600,
+    shutdown_grace_seconds: float = 10.0,
 ) -> None:
     jobs_dir.mkdir(parents=True, exist_ok=True)
     registry = JobRegistry(db_path=jobs_dir / "jobs.db")
@@ -1208,9 +1210,21 @@ def serve(
     print("   POST /v1/generate  {'data': '/abs/path/data.csv', 'auth': true}")
     print("   GET  /v1/jobs/{id}  |  /v1/jobs  |  /healthz")
     print("   Press Ctrl+C to stop.\n")
+
+    def _on_signal(signum, frame):
+        # Raising KeyboardInterrupt lands in the except below; calling
+        # httpd.shutdown() here would deadlock (handler shares the
+        # serve_forever thread).
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGINT, _on_signal)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, _on_signal)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        print(f"\nShutting down ({shutdown_grace_seconds:g}s grace for in-flight jobs)...")
+        scheduler.shutdown(shutdown_grace_seconds)
         httpd.server_close()
