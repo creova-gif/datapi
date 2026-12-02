@@ -665,8 +665,30 @@ def make_handler(
         def _unauthorized(self) -> bool:
             return auth is not None and self._caller_tenant() is None
 
+        def _audit(self, status: int) -> None:
+            """Appends an audit entry for admin and webhook requests."""
+            if not (
+                self.path.startswith("/v1/admin/") or self.path.startswith("/v1/hooks/")
+            ):
+                return
+            entry = {
+                "ts": datetime.now(timezone.utc).isoformat(),
+                "ip": self.client_address[0],
+                "method": self.command,
+                "path": self.path,
+                "status": status,
+            }
+            try:
+                with open(jobs_dir / "audit.log", "a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(entry) + "\n")
+            except OSError:
+                pass  # audit must never break request handling
+
         def _send_json(self, status: int, payload: Dict[str, Any]) -> None:
             body = json.dumps(payload).encode("utf-8")
+            # Audit before writing the response so sequential clients see
+            # entries in request order.
+            self._audit(status)
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -801,10 +823,30 @@ def make_handler(
 
         def _admin_dispatch(self, method: str) -> None:
             """Route /v1/admin/* requests; caller already passed _admin_gate."""
-            rest = self.path[len("/v1/admin/"):]
+            path_only = self.path.split("?", 1)[0]
+            rest = path_only[len("/v1/admin/"):]
             parts = rest.split("/")
             try:
-                if method == "GET" and rest == "tenants":
+                if method == "GET" and rest == "audit":
+                    tail = 50
+                    query = urlparse(self.path).query
+                    for pair in query.split("&"):
+                        if pair.startswith("tail="):
+                            try:
+                                tail = max(1, min(500, int(pair[5:])))
+                            except ValueError:
+                                pass
+                    audit_path = jobs_dir / "audit.log"
+                    entries = []
+                    if audit_path.exists():
+                        lines = audit_path.read_text(encoding="utf-8").splitlines()
+                        for line in lines[-tail:]:
+                            try:
+                                entries.append(json.loads(line))
+                            except json.JSONDecodeError:
+                                continue
+                    self._send_json(200, {"audit": entries})
+                elif method == "GET" and rest == "tenants":
                     self._send_json(
                         200, {"tenants": [auth.describe(t) for t in sorted(auth.tenants)]}
                     )

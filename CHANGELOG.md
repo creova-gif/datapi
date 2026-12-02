@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Admin audit log for `datapi serve`**: every `/v1/admin/*` and
+  `/v1/hooks/*` request — including rejected auth attempts — is appended
+  as JSONL to `<jobs-dir>/audit.log` (timestamp, client IP, method, path,
+  status; audit failures never break request handling). `GET
+  /v1/admin/audit?tail=N` (N ≤ 500) returns the most recent entries.
 - **Artifact retention for `datapi serve`**: `--retain-days` sweeps job
   output dirs, `_uploads` staging dirs, and `_results` files older than
   the cutoff (mtime-based — artifact dirs are immutable once written) at

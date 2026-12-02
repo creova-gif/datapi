@@ -89,9 +89,11 @@ PRODUCT_ROADMAP.md.
   buffered fully in memory (bounded by `--max-upload-mb`), staged on local
   disk under `_uploads/` (no object storage, no content sniffing/AV
   scanning), and retained after the job. `--admin-key` is a single shared
-  bearer token (no rotation, expiry, or audit log), and admin mutations
+  bearer token (no rotation or expiry), and admin mutations
   rewrite the tenants JSON file in place — concurrent external edits can
-  be lost. Drift watches are manageable via `/v1/admin/subscriptions`
+  be lost. Admin and webhook requests are audit-logged to
+  `<jobs-dir>/audit.log` (JSONL; `GET /v1/admin/audit` tails it) but the
+  log itself is append-only and unbounded — rotate it externally. Drift watches are manageable via `/v1/admin/subscriptions`
   but baselines and data paths are server-local, drift jobs support
   single-source data only (no multi-table dirs), `last_sha` dedup covers
   retries but not out-of-order pushes, and nothing calls the GitHub API —
