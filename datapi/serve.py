@@ -686,12 +686,14 @@ def make_handler(
 
         def _send_json(self, status: int, payload: Dict[str, Any]) -> None:
             body = json.dumps(payload).encode("utf-8")
+            # Audit before writing the response so sequential clients see
+            # entries in request order.
+            self._audit(status)
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-            self._audit(status)
 
         def _read_json_body(self) -> Optional[Dict[str, Any]]:
             length = int(self.headers.get("Content-Length") or 0)
