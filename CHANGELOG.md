@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **TLS for `datapi serve`**: `--tls-cert`/`--tls-key` (PEM pair, both or
+  neither) wrap the listening socket via stdlib `ssl` — `https://` URL
+  printed on startup. A reverse proxy is still recommended for real
+  exposure; this covers simple deployments.
 - **Admin key rotation for `datapi serve`**: `--admin-key` /
   `DATAPI_ADMIN_KEY` now accept a comma-separated list (or an iterable via
   the API) — multiple keys stay valid simultaneously so operators can add

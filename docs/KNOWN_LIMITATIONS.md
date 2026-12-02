@@ -107,7 +107,9 @@ PRODUCT_ROADMAP.md.
   (`--retain-days`, mtime-based — a clock skew or manual `touch` can
   extend artifact life) and the jobs/metering databases grow unbounded.
   It is not the hosted platform;
-  don't expose it beyond localhost without a real auth/mTLS layer.
+  don't expose it beyond localhost without a real auth/mTLS layer —
+  `--tls-cert`/`--tls-key` encrypts transport but adds no authn/authz of
+  its own.
   Shutdown drains for `--shutdown-grace` seconds then kills workers —
   jobs mid-flight are marked failed, not resumed on restart.
 

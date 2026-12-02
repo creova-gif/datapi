@@ -462,6 +462,8 @@ def cmd_serve(args: argparse.Namespace) -> None:
         print("⚠️  --webhook-secret set but no --subscriptions file; /v1/hooks/github stays disabled")
     if bool(args.github_app_id) != bool(args.github_app_key):
         print("⚠️  --github-app-id and --github-app-key must be set together; auto-PR stays disabled")
+    if bool(args.tls_cert) != bool(args.tls_key):
+        print("⚠️  --tls-cert and --tls-key must be set together; TLS stays disabled")
     serve(
         host=args.host,
         port=args.port,
@@ -481,6 +483,8 @@ def cmd_serve(args: argparse.Namespace) -> None:
         shutdown_grace_seconds=args.shutdown_grace,
         github_app_id=args.github_app_id,
         github_app_key=args.github_app_key,
+        tls_cert=args.tls_cert,
+        tls_key=args.tls_key,
     )
 
 
@@ -727,6 +731,19 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PEM_PATH",
         help="Path to the GitHub App RSA private key (PEM) used to sign "
         "installation JWTs (or set DATAPI_GITHUB_APP_KEY). Requires --github-app-id.",
+    )
+    serve_parser.add_argument(
+        "--tls-cert",
+        default=None,
+        metavar="CERT_PEM",
+        help="TLS certificate (PEM) for HTTPS; requires --tls-key. "
+        "For real exposure prefer a reverse proxy, but this covers simple deployments.",
+    )
+    serve_parser.add_argument(
+        "--tls-key",
+        default=None,
+        metavar="KEY_PEM",
+        help="TLS private key (PEM) matching --tls-cert.",
     )
     serve_parser.add_argument(
         "--admin-key",
