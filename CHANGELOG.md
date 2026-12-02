@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Artifact download for `datapi serve` jobs**: `GET
+  /v1/jobs/{id}/download` streams the generated project as a zip
+  (`application/zip`, `datapi-<job_id>.zip`) for succeeded jobs — remote
+  tenants no longer need filesystem access to retrieve artifacts.
+  Tenant-scoped like job reads (404 cross-tenant), 409 before success,
+  410 when artifacts are gone from disk.
 - **Process-isolated build workers for `datapi serve`**: `serve()` now
   defaults to `--job-runner process`, which executes each generation job
   in a `python -m datapi.jobworker` subprocess (`datapi/jobworker.py`).

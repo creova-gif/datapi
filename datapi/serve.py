@@ -19,12 +19,14 @@ disk staging with object storage and isolated per-tenant build workers.
 
 import hashlib
 import hmac
+import io
 import json
 import re
 import sqlite3
 import threading
 import time
 import uuid
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -336,6 +338,34 @@ def make_handler(
                 return None
             return payload if isinstance(payload, dict) else None
 
+        def _send_job_download(self, job_id: str, tenant: Optional[str]) -> None:
+            """Streams the generated project for a succeeded job as a zip."""
+            job = registry.get(job_id)
+            if job is None or (auth is not None and job.get("tenant_id") != tenant):
+                self._send_json(404, {"detail": "job not found"})
+                return
+            if job.get("status") != "succeeded" or not job.get("output_dir"):
+                self._send_json(409, {"detail": "job has no artifacts yet"})
+                return
+            out_dir = Path(job["output_dir"])
+            if not out_dir.is_dir():
+                self._send_json(410, {"detail": "artifacts are no longer on disk"})
+                return
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for path in sorted(out_dir.rglob("*")):
+                    if path.is_file():
+                        zf.write(path, path.relative_to(out_dir).as_posix())
+            body = buf.getvalue()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header(
+                "Content-Disposition", f'attachment; filename="datapi-{job_id}.zip"'
+            )
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def _read_multipart_spec(self, tenant: Optional[str]) -> Optional[Dict[str, Any]]:
             """Parse a multipart/form-data body into a generation spec.
 
@@ -419,11 +449,16 @@ def make_handler(
                     limits = auth.limits(tenant) if auth is not None else {}
                     self._send_json(200, meter.summary(tenant, limits))
             elif self.path.startswith("/v1/jobs/"):
-                job = registry.get(self.path.rsplit("/", 1)[-1])
-                if job is None or (auth is not None and job.get("tenant_id") != tenant):
-                    self._send_json(404, {"detail": "job not found"})
+                rest = self.path[len("/v1/jobs/"):]
+                segments = rest.split("/")
+                if len(segments) == 2 and segments[1] == "download":
+                    self._send_job_download(segments[0], tenant)
                 else:
-                    self._send_json(200, job)
+                    job = registry.get(segments[0])
+                    if job is None or (auth is not None and job.get("tenant_id") != tenant):
+                        self._send_json(404, {"detail": "job not found"})
+                    else:
+                        self._send_json(200, job)
             else:
                 self._send_json(404, {"detail": "not found"})
 

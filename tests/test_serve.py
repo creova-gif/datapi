@@ -1,11 +1,13 @@
 """Tests for the datapi serve local hosted-platform scaffold."""
 
 import http.client
+import io
 import json
 import tempfile
 import threading
 import time
 import unittest
+import zipfile
 from pathlib import Path
 
 from datapi.serve import JobRegistry, TenantAuth, make_handler
@@ -130,6 +132,43 @@ class TestServeScaffold(unittest.TestCase):
     def test_unknown_route_404(self):
         status, _ = self._request("GET", "/nope")
         self.assertEqual(status, 404)
+
+    def _request_raw(self, method, path, token=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        headers = {}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        conn.request(method, path, headers=headers)
+        res = conn.getresponse()
+        body = res.read()
+        conn.close()
+        return res.status, res.getheader("Content-Type"), body
+
+    def test_download_artifacts_zip(self):
+        csv_path = self._write_csv("dl.csv")
+        _, body = self._request(
+            "POST", "/v1/generate", {"data": csv_path, "name": "dlapi"}
+        )
+        job = self._wait_for(body["job_id"])
+        self.assertEqual(job["status"], "succeeded")
+
+        status, ctype, blob = self._request_raw("GET", f"/v1/jobs/{body['job_id']}/download")
+        self.assertEqual(status, 200)
+        self.assertEqual(ctype, "application/zip")
+        with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+            names = zf.namelist()
+            self.assertIn("app/main.py", names)
+            self.assertIn("openapi.json", names)
+            self.assertIn("app/__init__.py", names)
+
+    def test_download_unknown_job_404(self):
+        status, _, _ = self._request_raw("GET", "/v1/jobs/nope/download")
+        self.assertEqual(status, 404)
+
+    def test_download_without_artifacts_409(self):
+        job = self.registry.create({"data": "/tmp/x.csv"})
+        status, _, _ = self._request_raw("GET", f"/v1/jobs/{job['job_id']}/download")
+        self.assertEqual(status, 409)
 
     @staticmethod
     def _multipart(fields, files, boundary="----pytestboundary"):
@@ -393,6 +432,36 @@ class TestServeTenancy(unittest.TestCase):
         uploads = list((self.jobs_dir / "acme" / "_uploads").rglob("tw.csv"))
         self.assertEqual(len(uploads), 1)
         self.assertEqual(uploads[0].read_bytes(), csv_data)
+
+    def test_download_tenant_scoped(self):
+        csv_path = self._write_csv("dl_tenant.csv")
+        status, body = self._request(
+            "POST", "/v1/generate", {"data": csv_path, "name": "twdl"},
+            token="dapi_acme_secret",
+        )
+        self.assertEqual(status, 202)
+        job = self._wait_job(body["job_id"])
+        self.assertEqual(job["status"], "succeeded")
+
+        def _dl(token):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            conn.request(
+                "GET", f"/v1/jobs/{body['job_id']}/download",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            res = conn.getresponse()
+            blob = res.read()
+            conn.close()
+            return res.status, blob
+
+        status, blob = _dl("dapi_acme_secret")
+        self.assertEqual(status, 200)
+        with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+            self.assertIn("app/main.py", zf.namelist())
+        status, _ = _dl("dapi_globex_secret")
+        self.assertEqual(status, 404)
+        status, _ = _dl("wrong")
+        self.assertEqual(status, 401)
 
     def test_prehashed_key_accepted(self):
         import hashlib
