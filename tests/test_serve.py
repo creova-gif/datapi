@@ -526,5 +526,170 @@ class TestServeTenancy(unittest.TestCase):
         self.assertIsNone(auth.authenticate("Basic abc"))
 
 
+class TestServeAdmin(unittest.TestCase):
+    """Admin API: tenant + API-key management behind a separate admin key."""
+
+    ADMIN = "adm_super_secret"
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.TemporaryDirectory()
+        cls.jobs_dir = Path(cls._tmpdir.name) / "jobs"
+        cls.jobs_dir.mkdir()
+        cls.tenants_path = Path(cls._tmpdir.name) / "tenants.json"
+        cls.tenants_path.write_text(
+            json.dumps({"tenants": {"acme": {"keys": ["dapi_acme_secret"]}}})
+        )
+        cls.registry = JobRegistry()
+        cls.auth = TenantAuth.load(cls.tenants_path)
+        cls.httpd = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(cls.jobs_dir, cls.registry, cls.auth, admin_key=cls.ADMIN),
+        )
+        cls.port = cls.httpd.server_address[1]
+        cls._thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls._thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        cls._tmpdir.cleanup()
+
+    def _request(self, method, path, body=None, token=None, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        payload = json.dumps(body).encode() if body is not None else None
+        hdrs = {"Content-Type": "application/json"} if payload else {}
+        if token:
+            hdrs["Authorization"] = f"Bearer {token}"
+        if headers:
+            hdrs.update(headers)
+        conn.request(method, path, body=payload, headers=hdrs)
+        res = conn.getresponse()
+        raw = res.read()
+        conn.close()
+        try:
+            return res.status, json.loads(raw)
+        except json.JSONDecodeError:
+            return res.status, {}
+
+    def test_admin_requires_admin_key(self):
+        status, _ = self._request("GET", "/v1/admin/tenants")
+        self.assertEqual(status, 401)
+        status, _ = self._request("GET", "/v1/admin/tenants", token="dapi_acme_secret")
+        self.assertEqual(status, 401)
+        status, _ = self._request("GET", "/v1/admin/tenants", token="wrong")
+        self.assertEqual(status, 401)
+
+    def test_admin_endpoints_hidden_without_admin_key(self):
+        registry = JobRegistry()
+        auth = TenantAuth.load(self.tenants_path)
+        httpd = ThreadingHTTPServer(
+            ("127.0.0.1", 0), make_handler(self.jobs_dir, registry, auth)
+        )
+        port = httpd.server_address[1]
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request("GET", "/v1/admin/tenants", headers={"Authorization": f"Bearer {self.ADMIN}"})
+            res = conn.getresponse()
+            res.read()
+            conn.close()
+            self.assertEqual(res.status, 404)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_list_tenants(self):
+        status, body = self._request("GET", "/v1/admin/tenants", token=self.ADMIN)
+        self.assertEqual(status, 200)
+        ids = [t["id"] for t in body["tenants"]]
+        self.assertIn("acme", ids)
+        acme = next(t for t in body["tenants"] if t["id"] == "acme")
+        self.assertEqual(acme["keys"], 1)
+        self.assertNotIn("dapi_acme_secret", json.dumps(body))
+
+    def test_upsert_tenant_persists(self):
+        status, body = self._request(
+            "PUT",
+            "/v1/admin/tenants/newco",
+            {"name": "NewCo", "limits": {"jobs_per_day": 5}},
+            token=self.ADMIN,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["tenant"]["limits"], {"jobs_per_day": 5})
+        reloaded = TenantAuth.load(self.tenants_path)
+        self.assertEqual(reloaded.limits("newco"), {"jobs_per_day": 5})
+
+    def test_upsert_tenant_rejects_bad_limits(self):
+        status, _ = self._request(
+            "PUT",
+            "/v1/admin/tenants/badco",
+            {"limits": {"jobs_per_day": 0}},
+            token=self.ADMIN,
+        )
+        self.assertEqual(status, 422)
+        status, _ = self._request(
+            "PUT",
+            "/v1/admin/tenants/bad.id",
+            {},
+            token=self.ADMIN,
+        )
+        self.assertEqual(status, 422)
+
+    def test_issue_and_revoke_key(self):
+        status, body = self._request(
+            "POST", "/v1/admin/tenants/acme/keys", {"label": "ci"}, token=self.ADMIN
+        )
+        self.assertEqual(status, 201)
+        issued = body
+        self.assertTrue(issued["key"].startswith("dapi_"))
+        self.assertEqual(issued["tenant_id"], "acme")
+        # Plaintext never lands in the config file.
+        raw = self.tenants_path.read_text()
+        self.assertNotIn(issued["key"], raw)
+        self.assertIn("sha256:", raw)
+        # Issued key authenticates.
+        self.assertEqual(self.auth.authenticate(f"Bearer {issued['key']}"), "acme")
+        # Revoke by key_id prefix.
+        status, body = self._request(
+            "DELETE",
+            f"/v1/admin/tenants/acme/keys/{issued['key_id']}",
+            token=self.ADMIN,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["revoked"], 1)
+        self.assertIsNone(self.auth.authenticate(f"Bearer {issued['key']}"))
+        # Second revoke finds nothing.
+        status, _ = self._request(
+            "DELETE",
+            f"/v1/admin/tenants/acme/keys/{issued['key_id']}",
+            token=self.ADMIN,
+        )
+        self.assertEqual(status, 404)
+
+    def test_issue_key_unknown_tenant(self):
+        status, _ = self._request(
+            "POST", "/v1/admin/tenants/ghost/keys", {}, token=self.ADMIN
+        )
+        self.assertEqual(status, 404)
+
+    def test_admin_rejects_foreign_origin(self):
+        status, _ = self._request(
+            "DELETE",
+            "/v1/admin/tenants/acme/keys/" + "a" * 12,
+            token=self.ADMIN,
+            headers={"Origin": "https://evil.example"},
+        )
+        self.assertEqual(status, 403)
+
+    def test_admin_non_admin_paths_404(self):
+        status, _ = self._request("PUT", "/v1/whatever", {}, token=self.ADMIN)
+        self.assertEqual(status, 404)
+        status, _ = self._request("DELETE", "/v1/jobs/x", token=self.ADMIN)
+        self.assertEqual(status, 404)
+
+
 if __name__ == "__main__":
     unittest.main()

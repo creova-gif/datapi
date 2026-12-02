@@ -22,11 +22,13 @@ import hmac
 import io
 import json
 import re
+import secrets
 import sqlite3
 import threading
 import time
 import uuid
 import zipfile
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
@@ -69,19 +71,26 @@ class TenantAuth:
         # digest -> tenant_id
         self._keys: Dict[str, str] = {}
         self.tenants: Dict[str, Dict[str, Any]] = tenants
+        # Set by load(): enables persisting admin mutations back to disk.
+        self._config_path: Optional[Path] = None
+        self._raw: Optional[Dict[str, Any]] = None
         for tenant_id, cfg in tenants.items():
-            limits = cfg.get("limits") or {}
-            for name in ("jobs_per_day", "concurrent"):
-                if name in limits:
-                    value = limits[name]
-                    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
-                        raise ValueError(
-                            f"tenant '{tenant_id}' limit '{name}' must be a positive integer"
-                        )
-            for key in cfg.get("keys") or []:
+            self._check_limits(tenant_id, cfg.get("limits") or {})
+            for entry in cfg.get("keys") or []:
+                key = entry.get("key") if isinstance(entry, dict) else entry
                 digest = self._digest(key)
                 if digest:
                     self._keys[digest] = tenant_id
+
+    @staticmethod
+    def _check_limits(tenant_id: str, limits: Dict[str, Any]) -> None:
+        for name in ("jobs_per_day", "concurrent"):
+            if name in limits:
+                value = limits[name]
+                if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+                    raise ValueError(
+                        f"tenant '{tenant_id}' limit '{name}' must be a positive integer"
+                    )
 
     @staticmethod
     def _digest(key: str) -> Optional[str]:
@@ -98,7 +107,101 @@ class TenantAuth:
         tenants = raw.get("tenants")
         if not isinstance(tenants, dict) or not tenants:
             raise ValueError("tenants config must contain a non-empty 'tenants' object")
-        return cls(tenants)
+        auth = cls(tenants)
+        auth._config_path = Path(path)
+        auth._raw = raw
+        return auth
+
+    @property
+    def persistent(self) -> bool:
+        """True when admin mutations can be written back to the config file."""
+        return self._config_path is not None and self._raw is not None
+
+    def _persist(self) -> None:
+        if not self.persistent:
+            raise ValueError("tenant auth was not loaded from a config file")
+        tmp = self._config_path.with_name(self._config_path.name + ".tmp")
+        tmp.write_text(json.dumps(self._raw, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(self._config_path)
+
+    def upsert_tenant(
+        self,
+        tenant_id: str,
+        *,
+        name: Optional[str] = None,
+        limits: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Create or update a tenant's name/limits; persists the config."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", tenant_id):
+            raise ValueError("tenant id must match [A-Za-z0-9_-]{1,64}")
+        cfg = self.tenants.setdefault(tenant_id, {})
+        if name is not None:
+            cfg["name"] = str(name)
+        if limits is not None:
+            self._check_limits(tenant_id, limits)
+            cfg["limits"] = dict(limits)
+        self._persist()
+        return self.describe(tenant_id)
+
+    def issue_key(self, tenant_id: str, *, label: Optional[str] = None) -> Dict[str, str]:
+        """Mint a new API key for an existing tenant; returns it once, plaintext."""
+        if tenant_id not in self.tenants:
+            raise KeyError(f"unknown tenant '{tenant_id}'")
+        plaintext = "dapi_" + secrets.token_urlsafe(24)
+        digest = "sha256:" + hashlib.sha256(plaintext.encode("utf-8")).hexdigest()
+        entry: Dict[str, Any] = {"key": digest}
+        if label:
+            entry["label"] = str(label)[:128]
+        entry["created"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        self.tenants[tenant_id].setdefault("keys", []).append(entry)
+        self._keys[digest.split(":", 1)[1]] = tenant_id
+        self._persist()
+        return {
+            "tenant_id": tenant_id,
+            "key": plaintext,
+            "key_id": digest.split(":", 1)[1][:12],
+        }
+
+    def revoke_key(self, tenant_id: str, key_id: str) -> int:
+        """Revoke keys whose sha256 digest starts with ``key_id`` (>=8 hex chars).
+
+        Returns the number of revoked keys; raises KeyError when nothing
+        matches or the prefix is ambiguous.
+        """
+        if tenant_id not in self.tenants:
+            raise KeyError(f"unknown tenant '{tenant_id}'")
+        key_id = key_id.strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{8,64}", key_id):
+            raise ValueError("key_id must be a hex digest prefix of at least 8 characters")
+        cfg = self.tenants[tenant_id]
+        entries = cfg.get("keys") or []
+        matched = []
+        for entry in entries:
+            raw = entry.get("key") if isinstance(entry, dict) else entry
+            digest = self._digest(raw) or ""
+            if digest.startswith(key_id):
+                matched.append((entry, digest))
+        # Exclude already-revoked duplicates is unnecessary; digest map is 1:1.
+        digests = {d for _, d in matched}
+        if len(digests) > 1:
+            raise ValueError("key_id prefix is ambiguous")
+        if not matched:
+            raise KeyError("no matching key")
+        remove = {id(e) for e, _ in matched}
+        cfg["keys"] = [e for e in entries if id(e) not in remove]
+        for _, digest in matched:
+            self._keys.pop(digest, None)
+        self._persist()
+        return len(matched)
+
+    def describe(self, tenant_id: str) -> Dict[str, Any]:
+        cfg = self.tenants.get(tenant_id, {})
+        return {
+            "id": tenant_id,
+            "name": cfg.get("name"),
+            "limits": dict(cfg.get("limits") or {}),
+            "keys": len(cfg.get("keys") or []),
+        }
 
     def authenticate(self, authorization: Optional[str]) -> Optional[str]:
         """Returns the tenant_id for a valid 'Bearer <key>' header."""
@@ -339,10 +442,46 @@ def make_handler(
     scheduler=None,
     meter: Optional[UsageMeter] = None,
     max_upload_bytes: int = _DEFAULT_MAX_UPLOAD_BYTES,
+    admin_key: Optional[str] = None,
 ):
+    admin_digest = (
+        hashlib.sha256(admin_key.encode("utf-8")).hexdigest() if admin_key else None
+    )
+
     class ServeHandler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             pass
+
+        def _foreign_origin(self) -> bool:
+            origin = self.headers.get("Origin")
+            if not origin:
+                return False
+            return urlparse(origin).hostname not in _LOOPBACK_HOSTNAMES
+
+        def _admin_authorized(self) -> bool:
+            if admin_digest is None:
+                return False
+            authorization = self.headers.get("Authorization")
+            if not authorization or not authorization.lower().startswith("bearer "):
+                return False
+            token = authorization.split(None, 1)[1].strip()
+            digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            return hmac.compare_digest(digest, admin_digest)
+
+        def _admin_gate(self) -> bool:
+            """Handles /v1/admin/* requests; returns True if the request was routed."""
+            if not self.path.startswith("/v1/admin/"):
+                return False
+            if admin_digest is None or auth is None:
+                self._send_json(404, {"detail": "not found"})
+                return True
+            if not self._admin_authorized():
+                self._send_json(401, {"detail": "invalid or missing admin key"})
+                return True
+            if not auth.persistent:
+                self._send_json(503, {"detail": "tenant store is not persistent; reload via --tenants"})
+                return True
+            return False
 
         def _caller_tenant(self) -> Optional[str]:
             """Tenant for this request; raises _Unauthorized via sentinel None+flag."""
@@ -487,9 +626,65 @@ def make_handler(
                 spec["data"] = str(saved[0]) if len(saved) == 1 else str(upload_dir)
             return spec
 
+        def _admin_dispatch(self, method: str) -> None:
+            """Route /v1/admin/* requests; caller already passed _admin_gate."""
+            rest = self.path[len("/v1/admin/"):]
+            parts = rest.split("/")
+            try:
+                if method == "GET" and rest == "tenants":
+                    self._send_json(
+                        200, {"tenants": [auth.describe(t) for t in sorted(auth.tenants)]}
+                    )
+                elif method == "PUT" and len(parts) == 2 and parts[0] == "tenants":
+                    payload = self._read_json_body()
+                    if payload is None and (self.headers.get("Content-Length") or "0") != "0":
+                        self._send_json(400, {"detail": "request body must be a JSON object"})
+                        return
+                    payload = payload or {}
+                    tenant = auth.upsert_tenant(
+                        parts[1],
+                        name=payload.get("name"),
+                        limits=payload.get("limits"),
+                    )
+                    self._send_json(200, {"tenant": tenant})
+                elif (
+                    method == "POST"
+                    and len(parts) == 3
+                    and parts[0] == "tenants"
+                    and parts[2] == "keys"
+                ):
+                    payload = self._read_json_body() or {}
+                    issued = auth.issue_key(parts[1], label=payload.get("label"))
+                    self._send_json(201, issued)
+                elif (
+                    method == "DELETE"
+                    and len(parts) == 4
+                    and parts[0] == "tenants"
+                    and parts[2] == "keys"
+                ):
+                    revoked = auth.revoke_key(parts[1], parts[3])
+                    self._send_json(200, {"tenant_id": parts[1], "revoked": revoked})
+                else:
+                    self._send_json(404, {"detail": "not found"})
+            except KeyError as exc:
+                self._send_json(404, {"detail": str(exc)})
+            except ValueError as exc:
+                self._send_json(422, {"detail": str(exc)})
+
+        def _admin_request(self, method: str) -> bool:
+            """Returns True when the request targeted /v1/admin/* (response sent)."""
+            if not self.path.startswith("/v1/admin/"):
+                return False
+            if self._admin_gate():
+                return True
+            self._admin_dispatch(method)
+            return True
+
         def do_GET(self):
             if self.path == "/healthz":
                 self._send_json(200, {"status": "healthy", "service": "datapi-serve"})
+                return
+            if self._admin_request("GET"):
                 return
             if auth is not None and self._unauthorized():
                 self._send_json(401, {"detail": "invalid or missing API key"})
@@ -521,12 +716,11 @@ def make_handler(
             # Same CSRF gate as /v1/generate: bodyless cancel POSTs are also
             # reachable from cross-origin browser forms, so reject foreign
             # Origins before doing anything else.
-            origin = self.headers.get("Origin")
-            if origin:
-                origin_host = urlparse(origin).hostname
-                if origin_host not in _LOOPBACK_HOSTNAMES:
-                    self._send_json(403, {"detail": "cross-origin submissions are not allowed"})
-                    return
+            if self._foreign_origin():
+                self._send_json(403, {"detail": "cross-origin submissions are not allowed"})
+                return
+            if self._admin_request("POST"):
+                return
             if self.path.startswith("/v1/jobs/") and self.path.endswith("/cancel"):
                 self._cancel_job()
                 return
@@ -593,6 +787,20 @@ def make_handler(
                 meter.record_job(tenant)
             self._send_json(202, {"job_id": job["job_id"], "status": "queued"})
 
+        def do_PUT(self):
+            if self._foreign_origin():
+                self._send_json(403, {"detail": "cross-origin submissions are not allowed"})
+                return
+            if not self._admin_request("PUT"):
+                self._send_json(404, {"detail": "not found"})
+
+        def do_DELETE(self):
+            if self._foreign_origin():
+                self._send_json(403, {"detail": "cross-origin submissions are not allowed"})
+                return
+            if not self._admin_request("DELETE"):
+                self._send_json(404, {"detail": "not found"})
+
     return ServeHandler
 
 
@@ -607,6 +815,7 @@ def serve(
     timeout_seconds: Optional[float] = 300,
     max_upload_bytes: int = _DEFAULT_MAX_UPLOAD_BYTES,
     job_runner: str = "process",
+    admin_key: Optional[str] = None,
 ) -> None:
     jobs_dir.mkdir(parents=True, exist_ok=True)
     registry = JobRegistry(db_path=jobs_dir / "jobs.db")
@@ -627,10 +836,15 @@ def serve(
     )
     httpd = ThreadingHTTPServer(
         (host, port),
-        make_handler(jobs_dir, registry, auth, scheduler, meter, max_upload_bytes),
+        make_handler(jobs_dir, registry, auth, scheduler, meter, max_upload_bytes, admin_key),
     )
     if auth is not None:
         print(f"   Tenants:  {len(auth.tenants)} configured ({len(auth)} API keys)")
+    if admin_key:
+        if auth is not None and auth.persistent:
+            print("   Admin:    /v1/admin/* enabled (tenant + key management)")
+        else:
+            print("   WARNING: --admin-key set but tenant store is not persistent; admin API disabled")
     if host not in _LOOPBACK_HOSTNAMES:
         print(
             f"WARNING: binding to {host!r} exposes unauthenticated job "

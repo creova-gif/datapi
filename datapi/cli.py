@@ -6,6 +6,7 @@ consumer patch generation, and multi-cloud deployment bundling.
 
 import argparse
 import http.server
+import os
 import socketserver
 import sys
 from typing import Optional
@@ -458,6 +459,7 @@ def cmd_serve(args: argparse.Namespace) -> None:
         timeout_seconds=args.job_timeout,
         max_upload_bytes=args.max_upload_mb * 1024 * 1024,
         job_runner=args.job_runner,
+        admin_key=args.admin_key,
     )
 
 
@@ -659,6 +661,13 @@ def build_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument("--job-timeout", type=float, default=300, help="Cooperative per-job timeout in seconds (default: 300)")
     serve_parser.add_argument("--max-upload-mb", type=int, default=50, help="Max multipart upload size in MiB for POST /v1/generate (default: 50)")
     serve_parser.add_argument("--job-runner", choices=["process", "thread"], default="process", help="Job execution isolation: 'process' runs each job in a python -m datapi.jobworker subprocess with a hard timeout kill; 'thread' runs in-process with cooperative timeouts (default: process)")
+    serve_parser.add_argument(
+        "--admin-key",
+        default=os.environ.get("DATAPI_ADMIN_KEY"),
+        metavar="KEY",
+        help="Admin bearer token enabling /v1/admin/* tenant and API-key management "
+        "(or set DATAPI_ADMIN_KEY). Requires --tenants so issued keys persist.",
+    )
     serve_parser.set_defaults(func=cmd_serve)
 
     # Deploy
