@@ -7,17 +7,20 @@ docs/designs/2026-11-30-approach-b-hosted-platform.md). It is intentionally
 stdlib-only and binds to localhost by default: jobs are keyed by id, generation
 runs synchronously per request, and artifacts land under --jobs-dir.
 
-Security model (scaffold): accepts server-local file paths only — no upload
-endpoint yet — and binds to 127.0.0.1 by default. Without ``--tenants`` it
-applies no auth (loopback-only, JSON-only POSTs); with ``--tenants`` it
-requires ``Authorization: Bearer <key>`` per tenant and isolates jobs and
-artifacts per tenant. The production path in the design doc replaces this
-with authenticated multipart upload + isolated per-tenant build workers.
+Security model (scaffold): binds to localhost by default and accepts either
+JSON specs pointing at server-local paths or authenticated multipart uploads
+(``--max-upload-mb`` capped, filenames sanitized, stored per-tenant under
+``<jobs-dir>/<tenant>/_uploads/``). Without ``--tenants`` it applies no auth
+(loopback-only, non-loopback Origins rejected); with ``--tenants`` it requires
+``Authorization: Bearer <key>`` per tenant and isolates jobs, uploads, and
+artifacts per tenant. The production path in the design doc replaces local
+disk staging with object storage and isolated per-tenant build workers.
 """
 
 import hashlib
 import hmac
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -33,10 +36,20 @@ from datapi.planner import create_api_plan
 from datapi.generator import generate_project
 from datapi.jobqueue import JobScheduler
 from datapi.metering import UsageMeter
+from datapi.multipart import MultipartError, parse_multipart
 
 _MOCK_MAX = 1000
 _LOOPBACK_HOSTNAMES = {"localhost", "127.0.0.1", "::1"}
 _DEFAULT_TENANT_DIR = "_default"
+_DEFAULT_MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
+
+def _sanitize_upload_name(filename: str) -> str:
+    """Reduce an uploaded filename to a safe single path component."""
+    base = re.split(r"[\\/]", filename)[-1].strip().strip(".")
+    if not base:
+        raise ValueError("upload filename is empty")
+    return base[:128]
 
 
 class TenantAuth:
@@ -268,6 +281,7 @@ def make_handler(
     auth: Optional[TenantAuth] = None,
     scheduler=None,
     meter: Optional[UsageMeter] = None,
+    max_upload_bytes: int = _DEFAULT_MAX_UPLOAD_BYTES,
 ):
     class ServeHandler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -299,6 +313,72 @@ def make_handler(
             except (json.JSONDecodeError, UnicodeDecodeError):
                 return None
             return payload if isinstance(payload, dict) else None
+
+        def _read_multipart_spec(self, tenant: Optional[str]) -> Optional[Dict[str, Any]]:
+            """Parse a multipart/form-data body into a generation spec.
+
+            File parts named ``data`` are stored under
+            ``<jobs-dir>/<tenant>/_uploads/<id>/`` and become ``spec["data"]``
+            (a single file path, or the upload dir for multi-file datasets).
+            Text parts become spec fields; ``auth`` coerces to bool. Returns
+            None after sending an error response on any failure.
+            """
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0:
+                self._send_json(400, {"detail": "multipart body requires a Content-Length"})
+                return None
+            if length > max_upload_bytes:
+                self._send_json(413, {"detail": f"request body exceeds {max_upload_bytes} bytes"})
+                return None
+            body = self.rfile.read(length)
+            try:
+                parts = parse_multipart(
+                    self.headers.get("Content-Type") or "", body, max_upload_bytes
+                )
+            except MultipartError as exc:
+                self._send_json(400, {"detail": str(exc)})
+                return None
+
+            spec: Dict[str, Any] = {}
+            uploads = []
+            for part in parts:
+                if part["filename"] is not None:
+                    if part["name"] != "data":
+                        self._send_json(422, {"detail": f"unsupported file field '{part['name']}'; use 'data'"})
+                        return None
+                    uploads.append(part)
+                    continue
+                try:
+                    value = part["data"].decode("utf-8")
+                except UnicodeDecodeError:
+                    self._send_json(422, {"detail": f"field '{part['name']}' must be UTF-8 text"})
+                    return None
+                if part["name"] == "auth":
+                    spec["auth"] = value.strip().lower() in ("1", "true", "yes", "on")
+                else:
+                    spec[part["name"]] = value
+
+            if uploads:
+                tenant_dir = _DEFAULT_TENANT_DIR if not tenant else tenant
+                upload_dir = (jobs_dir / tenant_dir / "_uploads" / uuid.uuid4().hex[:12]).resolve()
+                try:
+                    upload_dir.mkdir(parents=True, exist_ok=False)
+                    saved = []
+                    used_names = set()
+                    for part in uploads:
+                        fname = _sanitize_upload_name(part["filename"] or "upload.bin")
+                        if fname in used_names:
+                            stem, dot, ext = fname.partition(".")
+                            fname = f"{stem}-{uuid.uuid4().hex[:4]}{dot}{ext}"[:128]
+                        used_names.add(fname)
+                        target = upload_dir / fname
+                        target.write_bytes(part["data"])
+                        saved.append(target)
+                except (OSError, ValueError) as exc:
+                    self._send_json(422, {"detail": f"could not store upload: {exc}"})
+                    return None
+                spec["data"] = str(saved[0]) if len(saved) == 1 else str(upload_dir)
+            return spec
 
         def do_GET(self):
             if self.path == "/healthz":
@@ -339,8 +419,10 @@ def make_handler(
                     self._send_json(403, {"detail": "cross-origin submissions are not allowed"})
                     return
             content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            if content_type != "application/json":
-                self._send_json(415, {"detail": "Content-Type must be application/json"})
+            is_json = content_type == "application/json"
+            is_multipart = content_type == "multipart/form-data"
+            if not (is_json or is_multipart):
+                self._send_json(415, {"detail": "Content-Type must be application/json or multipart/form-data"})
                 return
             tenant = self._caller_tenant()
             if auth is not None and tenant is None:
@@ -354,10 +436,15 @@ def make_handler(
                         {"detail": f"daily job quota exceeded ({daily_limit} jobs/day for this tenant)"},
                     )
                     return
-            spec = self._read_json_body()
-            if spec is None:
-                self._send_json(400, {"detail": "request body must be a JSON object"})
-                return
+            if is_multipart:
+                spec = self._read_multipart_spec(tenant)
+                if spec is None:
+                    return
+            else:
+                spec = self._read_json_body()
+                if spec is None:
+                    self._send_json(400, {"detail": "request body must be a JSON object"})
+                    return
             data = spec.get("data")
             if not isinstance(data, str) or not data:
                 self._send_json(422, {"detail": "'data' (server-local file/directory path) is required"})
@@ -400,6 +487,7 @@ def serve(
     max_per_tenant: Optional[int] = 2,
     max_queue: int = 100,
     timeout_seconds: Optional[float] = 300,
+    max_upload_bytes: int = _DEFAULT_MAX_UPLOAD_BYTES,
 ) -> None:
     jobs_dir.mkdir(parents=True, exist_ok=True)
     registry = JobRegistry(db_path=jobs_dir / "jobs.db")
@@ -418,7 +506,8 @@ def serve(
         per_tenant_limit=per_tenant_limit,
     )
     httpd = ThreadingHTTPServer(
-        (host, port), make_handler(jobs_dir, registry, auth, scheduler, meter)
+        (host, port),
+        make_handler(jobs_dir, registry, auth, scheduler, meter, max_upload_bytes),
     )
     if auth is not None:
         print(f"   Tenants:  {len(auth.tenants)} configured ({len(auth)} API keys)")

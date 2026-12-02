@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Authenticated multipart upload for `datapi serve`**: `POST
+  /v1/generate` now accepts `multipart/form-data` alongside JSON. File
+  parts named `data` are stored per-tenant under
+  `<jobs-dir>/<tenant>/_uploads/<id>/` with sanitized filenames (single
+  file → file path, multiple → directory inference); text parts map to
+  spec fields (`auth` coerces to bool). `--max-upload-mb` (default 50)
+  caps request size → HTTP 413. Backed by `datapi/multipart.py`, a
+  stdlib parser (the `cgi` module is gone in Python 3.13).
 - **Usage metering + plan limits for `datapi serve`**: `datapi/metering.py`
   `UsageMeter` counts accepted generation jobs per tenant per UTC day in
   `<jobs-dir>/metering.db` (SQLite, stdlib). Tenants config accepts an

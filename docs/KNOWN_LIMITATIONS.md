@@ -80,8 +80,11 @@ PRODUCT_ROADMAP.md.
   worker isolation. `--tenants` adds API-key auth, per-tenant isolation,
   and scaffold metering (per-UTC-day `jobs_per_day` quota — the check-then-
   record is not atomic under concurrent submits — a `concurrent` plan
-  override, and `/v1/usage`). It is not the hosted platform; don't expose
-  it beyond localhost without a real auth/mTLS layer.
+  override, and `/v1/usage`). Multipart uploads are buffered fully in
+  memory (bounded by `--max-upload-mb`), staged on local disk under
+  `_uploads/` (no object storage, no content sniffing/AV scanning), and
+  retained after the job. It is not the hosted platform; don't expose it
+  beyond localhost without a real auth/mTLS layer.
 
 ## Commercial layer
 
