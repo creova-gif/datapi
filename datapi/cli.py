@@ -474,6 +474,8 @@ def cmd_serve(args: argparse.Namespace) -> None:
         admin_key=args.admin_key,
         subscriptions=subscriptions,
         webhook_secret=webhook_secret,
+        retain_seconds=(args.retain_days * 86400) if args.retain_days else None,
+        gc_interval_seconds=args.gc_interval_hours * 3600,
     )
 
 
@@ -668,6 +670,22 @@ def build_parser() -> argparse.ArgumentParser:
         "and plan limits "
         "({'tenants': {'<id>': {'keys': ['dapi_...'], 'limits': {'jobs_per_day': 100, 'concurrent': 2}}}}). "
         "Without it the scaffold stays unauthenticated.",
+    )
+    serve_parser.add_argument(
+        "--retain-days",
+        type=float,
+        default=None,
+        metavar="DAYS",
+        help="Delete job artifacts (output dirs, _uploads staging, _results) "
+        "older than this many days, swept at startup and periodically. "
+        "Unset = keep everything.",
+    )
+    serve_parser.add_argument(
+        "--gc-interval-hours",
+        type=float,
+        default=6,
+        metavar="HOURS",
+        help="Hours between artifact retention sweeps (default: 6)",
     )
     serve_parser.add_argument(
         "--subscriptions",
