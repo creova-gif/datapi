@@ -23,6 +23,7 @@ import io
 import json
 import re
 import secrets
+import shutil
 import sqlite3
 import threading
 import time
@@ -391,6 +392,78 @@ def build_project(
     return out_dir, files
 
 
+def _rm_tree(path: Path, stats: Dict[str, int]) -> None:
+    try:
+        for p in path.rglob("*"):
+            if p.is_file():
+                try:
+                    stats["bytes_freed"] += p.stat().st_size
+                except OSError:
+                    pass
+        shutil.rmtree(path)
+        stats["dirs_removed"] += 1
+    except OSError:
+        pass
+
+
+def gc_artifacts(
+    jobs_dir: Path,
+    registry: JobRegistry,
+    retain_seconds: float,
+    now: Optional[float] = None,
+) -> Dict[str, int]:
+    """Deletes job artifacts older than ``retain_seconds`` (mtime-based).
+
+    Artifact dirs are immutable once written, so directory mtime is a
+    reliable completion timestamp — no jobs.db schema change needed.
+    Live (``queued``/``running``) jobs are never collected, and ``_uploads``
+    staging dirs and ``_results`` files age out on the same cutoff.
+    """
+    stats = {"dirs_removed": 0, "files_removed": 0, "bytes_freed": 0}
+    cutoff = (now if now is not None else time.time()) - retain_seconds
+    live_ids = {
+        j["job_id"]
+        for j in registry.list()
+        if j.get("status") in ("queued", "running")
+    }
+    jobs_root = Path(jobs_dir)
+    if not jobs_root.is_dir():
+        return stats
+    for tenant_dir in jobs_root.iterdir():
+        if not tenant_dir.is_dir():
+            continue
+        if tenant_dir.name == "_results":
+            for f in tenant_dir.glob("*.json"):
+                try:
+                    st = f.stat()
+                except OSError:
+                    continue
+                if st.st_mtime < cutoff:
+                    try:
+                        f.unlink()
+                        stats["files_removed"] += 1
+                        stats["bytes_freed"] += st.st_size
+                    except OSError:
+                        pass
+            continue
+        for child in tenant_dir.iterdir():
+            if not child.is_dir():
+                continue
+            if child.name == "_uploads":
+                for upload in child.iterdir():
+                    if (
+                        upload.is_dir()
+                        and upload.name not in live_ids
+                        and upload.stat().st_mtime < cutoff
+                    ):
+                        _rm_tree(upload, stats)
+                continue
+            if child.name in live_ids or child.stat().st_mtime >= cutoff:
+                continue
+            _rm_tree(child, stats)
+    return stats
+
+
 def run_drift(
     spec: Dict[str, Any],
     jobs_dir: Path,
@@ -542,6 +615,7 @@ def make_handler(
     admin_key: Optional[str] = None,
     subscriptions: Optional[SubscriptionStore] = None,
     webhook_secret: Optional[str] = None,
+    artifact_ttl_seconds: Optional[float] = None,
 ):
     admin_digest = (
         hashlib.sha256(admin_key.encode("utf-8")).hexdigest() if admin_key else None
@@ -759,6 +833,13 @@ def make_handler(
                         self._send_json(422, {"detail": f"unknown tenant '{tenant_id}'"})
                         return
                     self._send_json(200, {"subscription": subscriptions.upsert(sub)})
+                elif method == "POST" and rest == "gc":
+                    if artifact_ttl_seconds is None:
+                        self._send_json(409, {"detail": "artifact retention not configured (--retain-days)"})
+                    else:
+                        self._send_json(
+                            200, gc_artifacts(jobs_dir, registry, artifact_ttl_seconds)
+                        )
                 elif (
                     method == "DELETE"
                     and len(parts) == 2
@@ -1024,6 +1105,8 @@ def serve(
     admin_key: Optional[str] = None,
     subscriptions: Optional[SubscriptionStore] = None,
     webhook_secret: Optional[str] = None,
+    retain_seconds: Optional[float] = None,
+    gc_interval_seconds: float = 6 * 3600,
 ) -> None:
     jobs_dir.mkdir(parents=True, exist_ok=True)
     registry = JobRegistry(db_path=jobs_dir / "jobs.db")
@@ -1042,11 +1125,24 @@ def serve(
         timeout_seconds=timeout_seconds,
         per_tenant_limit=per_tenant_limit,
     )
+    if retain_seconds is not None:
+        gc_artifacts(jobs_dir, registry, retain_seconds)
+
+        def _gc_loop() -> None:
+            while True:
+                time.sleep(gc_interval_seconds)
+                try:
+                    gc_artifacts(jobs_dir, registry, retain_seconds)
+                except Exception:
+                    pass
+
+        threading.Thread(target=_gc_loop, daemon=True).start()
+
     httpd = ThreadingHTTPServer(
         (host, port),
         make_handler(
             jobs_dir, registry, auth, scheduler, meter, max_upload_bytes,
-            admin_key, subscriptions, webhook_secret,
+            admin_key, subscriptions, webhook_secret, retain_seconds,
         ),
     )
     if auth is not None:
@@ -1056,6 +1152,8 @@ def serve(
             print("   Admin:    /v1/admin/* enabled (tenant + key management)")
         else:
             print("   WARNING: --admin-key set but tenant store is not persistent; admin API disabled")
+    if retain_seconds is not None:
+        print(f"   Retention: artifacts older than {retain_seconds / 86400:g}d swept every {gc_interval_seconds / 3600:g}h")
     if host not in _LOOPBACK_HOSTNAMES:
         print(
             f"WARNING: binding to {host!r} exposes unauthenticated job "

@@ -548,7 +548,10 @@ class TestServeAdmin(unittest.TestCase):
         cls.auth = TenantAuth.load(cls.tenants_path)
         cls.httpd = ThreadingHTTPServer(
             ("127.0.0.1", 0),
-            make_handler(cls.jobs_dir, cls.registry, cls.auth, admin_key=cls.ADMIN),
+            make_handler(
+                cls.jobs_dir, cls.registry, cls.auth,
+                admin_key=cls.ADMIN, artifact_ttl_seconds=3600,
+            ),
         )
         cls.port = cls.httpd.server_address[1]
         cls._thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
@@ -693,6 +696,13 @@ class TestServeAdmin(unittest.TestCase):
         self.assertEqual(status, 404)
         status, _ = self._request("DELETE", "/v1/jobs/x", token=self.ADMIN)
         self.assertEqual(status, 404)
+
+    def test_admin_gc_endpoint(self):
+        status, body = self._request("POST", "/v1/admin/gc", token=self.ADMIN)
+        self.assertEqual(status, 200)
+        self.assertIn("dirs_removed", body)
+        status, _ = self._request("POST", "/v1/admin/gc")
+        self.assertEqual(status, 401)
 
 
 class TestServeWebhooks(unittest.TestCase):
@@ -906,6 +916,11 @@ class TestServeWebhooks(unittest.TestCase):
         res.read()
         conn.close()
         self.assertEqual(res.status, 401)
+
+    def test_admin_gc_requires_retention_config(self):
+        # This fixture has an admin key but no artifact TTL configured.
+        status, _ = self._admin("POST", "/v1/admin/gc")
+        self.assertEqual(status, 409)
 
     def test_hook_hidden_without_secret(self):
         registry = JobRegistry()

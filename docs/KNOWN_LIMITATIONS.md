@@ -95,7 +95,10 @@ PRODUCT_ROADMAP.md.
   but baselines and data paths are server-local, drift jobs support
   single-source data only (no multi-table dirs), `last_sha` dedup covers
   retries but not out-of-order pushes, and nothing calls the GitHub API —
-  patch PR creation remains external. It is not the hosted platform;
+  patch PR creation remains external. Artifact retention is opt-in
+  (`--retain-days`, mtime-based — a clock skew or manual `touch` can
+  extend artifact life) and the jobs/metering databases grow unbounded.
+  It is not the hosted platform;
   don't expose it beyond localhost without a real auth/mTLS layer.
 
 ## Commercial layer

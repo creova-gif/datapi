@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Artifact retention for `datapi serve`**: `--retain-days` sweeps job
+  output dirs, `_uploads` staging dirs, and `_results` files older than
+  the cutoff (mtime-based — artifact dirs are immutable once written) at
+  startup and every `--gc-interval-hours` (default 6). Live
+  queued/running jobs are never collected. `POST /v1/admin/gc` runs a
+  sweep on demand (409 when retention isn't configured).
 - **Subscription admin API for `datapi serve` drift watches**:
   `GET`/`PUT`/`DELETE /v1/admin/subscriptions[/{id}]` under the existing
   admin key — list, merge-upsert (preserves server-managed `last_sha`,
