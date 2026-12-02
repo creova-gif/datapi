@@ -38,9 +38,12 @@ from urllib.parse import urlparse
 from datapi.infer import infer_from_file, infer_from_directory
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project
+from datapi.diff import diff_schemas
+from datapi.patcher import generate_pr_markdown, patch_consumer_directory
 from datapi.jobqueue import JobScheduler, ProcessJobRunner
 from datapi.metering import UsageMeter
 from datapi.multipart import MultipartError, parse_multipart
+from datapi.subscriptions import SubscriptionStore, schema_from_dict, schema_to_dict
 
 _MOCK_MAX = 1000
 _LOOPBACK_HOSTNAMES = {"localhost", "127.0.0.1", "::1"}
@@ -388,6 +391,100 @@ def build_project(
     return out_dir, files
 
 
+def run_drift(
+    spec: Dict[str, Any],
+    jobs_dir: Path,
+    tenant_id: Optional[str],
+    job_id: str,
+    deadline: Optional[float] = None,
+    should_abort: Optional[Callable[[], bool]] = None,
+):
+    """Runs drift detection for one webhook-triggered job.
+
+    ``spec`` carries ``baseline`` (SchemaDef JSON path), ``data`` (updated
+    source path), optional ``consumer_dir``, ``repo``, ``head_sha``, and
+    ``update_baseline``. Writes ``drift_report.json``, ``pr_body.md``, and
+    per-file consumer patches under the job artifact dir; returns
+    ``(out_dir, files)`` like :func:`build_project`.
+    """
+
+    def _check() -> None:
+        if deadline is not None and time.monotonic() > deadline:
+            raise JobTimeoutError("job timeout exceeded")
+        if should_abort is not None and should_abort():
+            raise JobCancelledError("job cancelled")
+
+    baseline_path = Path(spec["baseline"])
+    baseline = schema_from_dict(json.loads(baseline_path.read_text(encoding="utf-8")))
+    _check()
+    data_path = Path(spec["data"])
+    if data_path.is_dir():
+        raise ValueError("drift jobs require a single-source data path, not a directory")
+    new_schema = infer_from_file(data_path, resource_name=spec.get("name"))
+    _check()
+    diff = diff_schemas(baseline, new_schema)
+
+    tenant_dir = _DEFAULT_TENANT_DIR if not tenant_id else tenant_id
+    out_dir = (jobs_dir / tenant_dir / job_id).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    files: Dict[str, Any] = {}
+
+    report = diff.to_dict()
+    report["repo"] = spec.get("repo")
+    report["head_sha"] = spec.get("head_sha")
+    report["baseline"] = str(baseline_path)
+    report["data"] = str(data_path)
+    (out_dir / "drift_report.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
+    files["drift_report.json"] = True
+    (out_dir / "pr_body.md").write_text(
+        generate_pr_markdown(diff), encoding="utf-8"
+    )
+    files["pr_body.md"] = True
+
+    consumer_dir = spec.get("consumer_dir")
+    if consumer_dir:
+        patches = patch_consumer_directory(consumer_dir, diff)
+        patch_dir = out_dir / "patches"
+        manifest = []
+        for src, unified in patches.items():
+            src_path = Path(src)
+            try:
+                rel = src_path.relative_to(Path(consumer_dir))
+            except ValueError:
+                rel = Path(src_path.name)
+            target = patch_dir / (rel.as_posix() + ".patch")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(unified, encoding="utf-8")
+            manifest.append({"file": rel.as_posix(), "patch": target.name})
+            files[f"patches/{rel.as_posix()}.patch"] = True
+        (patch_dir / "manifest.json").write_text(
+            json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+        )
+        files["patches/manifest.json"] = True
+
+    if spec.get("update_baseline"):
+        baseline_path.write_text(
+            json.dumps(schema_to_dict(new_schema), indent=2) + "\n", encoding="utf-8"
+        )
+
+    return out_dir, files
+
+
+def run_job_body(
+    spec: Dict[str, Any],
+    jobs_dir: Path,
+    tenant_id: Optional[str],
+    job_id: str,
+    deadline: Optional[float],
+    should_abort: Optional[Callable[[], bool]],
+):
+    if spec.get("kind") == "drift":
+        return run_drift(spec, jobs_dir, tenant_id, job_id, deadline, should_abort)
+    return build_project(spec, jobs_dir, tenant_id, job_id, deadline, should_abort)
+
+
 def run_generation(
     job: Dict[str, Any],
     jobs_dir: Path,
@@ -409,7 +506,7 @@ def run_generation(
         return
     registry.update(job_id, status="running")
     try:
-        out_dir, files = build_project(
+        out_dir, files = run_job_body(
             spec,
             jobs_dir,
             job.get("tenant_id"),
@@ -443,6 +540,8 @@ def make_handler(
     meter: Optional[UsageMeter] = None,
     max_upload_bytes: int = _DEFAULT_MAX_UPLOAD_BYTES,
     admin_key: Optional[str] = None,
+    subscriptions: Optional[SubscriptionStore] = None,
+    webhook_secret: Optional[str] = None,
 ):
     admin_digest = (
         hashlib.sha256(admin_key.encode("utf-8")).hexdigest() if admin_key else None
@@ -680,6 +779,73 @@ def make_handler(
             self._admin_dispatch(method)
             return True
 
+        def _github_hook(self) -> None:
+            """Handles POST /v1/hooks/github: HMAC-verified push events."""
+            if webhook_secret is None or subscriptions is None:
+                self._send_json(404, {"detail": "not found"})
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0:
+                self._send_json(400, {"detail": "webhook body requires a Content-Length"})
+                return
+            if length > 5_000_000:
+                self._send_json(413, {"detail": "webhook body too large"})
+                return
+            body = self.rfile.read(length)
+            signature = self.headers.get("X-Hub-Signature-256") or ""
+            expected = "sha256=" + hmac.new(
+                webhook_secret.encode("utf-8"), body, hashlib.sha256
+            ).hexdigest()
+            if not hmac.compare_digest(signature, expected):
+                self._send_json(401, {"detail": "invalid webhook signature"})
+                return
+            try:
+                payload = json.loads(body)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                self._send_json(400, {"detail": "webhook body must be JSON"})
+                return
+            event = self.headers.get("X-GitHub-Event") or ""
+            if event != "push":
+                self._send_json(200, {"status": "ignored", "event": event})
+                return
+            repo = str((payload.get("repository") or {}).get("full_name") or "")
+            after = str(payload.get("after") or "")
+            if payload.get("deleted") or not repo:
+                self._send_json(200, {"status": "ignored", "reason": "not a branch push"})
+                return
+            matched = subscriptions.for_repo(repo)
+            if not matched:
+                self._send_json(200, {"status": "ignored", "reason": "no subscriptions", "repo": repo})
+                return
+            enqueued = []
+            for sub in matched:
+                if subscriptions.is_processed(sub, after):
+                    continue
+                spec = {
+                    "kind": "drift",
+                    "baseline": sub["baseline"],
+                    "data": sub["data"],
+                    "name": sub.get("name"),
+                    "repo": repo,
+                    "head_sha": after,
+                    "consumer_dir": sub.get("consumer_dir"),
+                    "update_baseline": bool(sub.get("update_baseline")),
+                }
+                job = registry.create(spec, tenant_id=sub.get("tenant_id"))
+                if scheduler is not None:
+                    accepted = scheduler.submit(job)
+                else:
+                    threading.Thread(
+                        target=run_generation, args=(job, jobs_dir, registry), daemon=True
+                    ).start()
+                    accepted = True
+                if not accepted:
+                    self._send_json(429, {"detail": "job queue is full; retry later", "jobs": enqueued})
+                    return
+                subscriptions.mark_processed(sub["id"], after)
+                enqueued.append(job["job_id"])
+            self._send_json(202, {"repo": repo, "head_sha": after, "jobs": enqueued})
+
         def do_GET(self):
             if self.path == "/healthz":
                 self._send_json(200, {"status": "healthy", "service": "datapi-serve"})
@@ -720,6 +886,9 @@ def make_handler(
                 self._send_json(403, {"detail": "cross-origin submissions are not allowed"})
                 return
             if self._admin_request("POST"):
+                return
+            if self.path == "/v1/hooks/github":
+                self._github_hook()
                 return
             if self.path.startswith("/v1/jobs/") and self.path.endswith("/cancel"):
                 self._cancel_job()
@@ -816,6 +985,8 @@ def serve(
     max_upload_bytes: int = _DEFAULT_MAX_UPLOAD_BYTES,
     job_runner: str = "process",
     admin_key: Optional[str] = None,
+    subscriptions: Optional[SubscriptionStore] = None,
+    webhook_secret: Optional[str] = None,
 ) -> None:
     jobs_dir.mkdir(parents=True, exist_ok=True)
     registry = JobRegistry(db_path=jobs_dir / "jobs.db")
@@ -836,7 +1007,10 @@ def serve(
     )
     httpd = ThreadingHTTPServer(
         (host, port),
-        make_handler(jobs_dir, registry, auth, scheduler, meter, max_upload_bytes, admin_key),
+        make_handler(
+            jobs_dir, registry, auth, scheduler, meter, max_upload_bytes,
+            admin_key, subscriptions, webhook_secret,
+        ),
     )
     if auth is not None:
         print(f"   Tenants:  {len(auth.tenants)} configured ({len(auth)} API keys)")

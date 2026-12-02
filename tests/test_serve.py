@@ -1,5 +1,7 @@
 """Tests for the datapi serve local hosted-platform scaffold."""
 
+import hashlib
+import hmac
 import http.client
 import io
 import json
@@ -10,7 +12,9 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from datapi.infer import infer_from_file
 from datapi.serve import JobRegistry, TenantAuth, make_handler
+from datapi.subscriptions import SubscriptionStore, schema_to_dict
 from http.server import ThreadingHTTPServer
 
 
@@ -689,6 +693,175 @@ class TestServeAdmin(unittest.TestCase):
         self.assertEqual(status, 404)
         status, _ = self._request("DELETE", "/v1/jobs/x", token=self.ADMIN)
         self.assertEqual(status, 404)
+
+
+class TestServeWebhooks(unittest.TestCase):
+    """GitHub drift webhooks: HMAC-verified push -> drift-detection job."""
+
+    SECRET = "whsec_test"
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.TemporaryDirectory()
+        root = Path(cls._tmpdir.name)
+        cls.jobs_dir = root / "jobs"
+        cls.jobs_dir.mkdir()
+
+        # Baseline schema from the "old" dataset; drift source is "new".
+        old_csv = root / "widgets_old.csv"
+        old_csv.write_text("id,name,note\n1,Widget,hello\n")
+        baseline = root / "widgets_baseline.json"
+        baseline.write_text(json.dumps(schema_to_dict(infer_from_file(old_csv))))
+        cls.new_csv = root / "widgets_new.csv"
+        cls.new_csv.write_text("id,name\n1,Widget\n")  # 'note' removed -> BREAKING
+
+        consumer = root / "consumer"
+        consumer.mkdir()
+        (consumer / "client.py").write_text('value = row["note"]\n')
+
+        tenants_path = root / "tenants.json"
+        tenants_path.write_text(
+            json.dumps({"tenants": {"acme": {"keys": ["dapi_acme_secret"]}}})
+        )
+        cls.auth = TenantAuth.load(tenants_path)
+
+        subs_path = root / "subs.json"
+        subs_path.write_text(
+            json.dumps(
+                {
+                    "subscriptions": [
+                        {
+                            "id": "acme-widgets",
+                            "tenant_id": "acme",
+                            "repo": "acme/widgets-api",
+                            "name": "widget",
+                            "baseline": str(baseline),
+                            "data": str(cls.new_csv),
+                            "consumer_dir": str(consumer),
+                        }
+                    ]
+                }
+            )
+        )
+        cls.subs = SubscriptionStore.load(subs_path)
+        cls.registry = JobRegistry()
+        cls.httpd = ThreadingHTTPServer(
+            (
+                "127.0.0.1",
+                0,
+            ),
+            make_handler(
+                cls.jobs_dir,
+                cls.registry,
+                cls.auth,
+                subscriptions=cls.subs,
+                webhook_secret=cls.SECRET,
+            ),
+        )
+        cls.port = cls.httpd.server_address[1]
+        cls._thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls._thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        cls._tmpdir.cleanup()
+
+    def _hook(self, payload, event="push", secret=None, sign=True):
+        body = json.dumps(payload).encode()
+        headers = {"Content-Type": "application/json", "X-GitHub-Event": event}
+        if sign:
+            sig = hmac.new(
+                (self.SECRET if secret is None else secret).encode(), body, hashlib.sha256
+            ).hexdigest()
+            headers["X-Hub-Signature-256"] = f"sha256={sig}"
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("POST", "/v1/hooks/github", body=body, headers=headers)
+        res = conn.getresponse()
+        data = json.loads(res.read())
+        conn.close()
+        return res.status, data
+
+    def _push(self, repo="acme/widgets-api", sha="abc123", **extra):
+        payload = {"repository": {"full_name": repo}, "after": sha, "ref": "refs/heads/main"}
+        payload.update(extra)
+        return self._hook(payload)
+
+    def _wait_job(self, job_id):
+        for _ in range(200):
+            job = self.registry.get(job_id)
+            if job and job["status"] in ("succeeded", "failed", "timeout", "cancelled"):
+                return job
+            time.sleep(0.05)
+        return job
+
+    def test_bad_signature_rejected(self):
+        # No signature header at all -> 401
+        status, _ = self._hook(
+            {"repository": {"full_name": "acme/widgets-api"}, "after": "sig1"},
+            sign=False,
+        )
+        self.assertEqual(status, 401)
+        status, _ = self._hook(
+            {"repository": {"full_name": "acme/widgets-api"}, "after": "sig2"},
+            secret="wrong-secret",
+        )
+        self.assertEqual(status, 401)
+
+    def test_non_push_event_ignored(self):
+        status, body = self._hook({"zen": "hi"}, event="ping")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status"], "ignored")
+
+    def test_unknown_repo_ignored(self):
+        status, body = self._push(repo="acme/other-repo", sha="unk1")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status"], "ignored")
+
+    def test_push_enqueues_drift_job(self):
+        status, body = self._push(sha="deadbeef01")
+        self.assertEqual(status, 202)
+        self.assertEqual(len(body["jobs"]), 1)
+        job = self._wait_job(body["jobs"][0])
+        self.assertEqual(job["status"], "succeeded", job.get("error"))
+        self.assertEqual(job["tenant_id"], "acme")
+        out = Path(job["output_dir"])
+        report = json.loads((out / "drift_report.json").read_text())
+        self.assertTrue(report["has_breaking_changes"])
+        self.assertTrue((out / "pr_body.md").exists())
+        manifest = json.loads((out / "patches" / "manifest.json").read_text())
+        self.assertEqual(len(manifest), 1)
+        patch = (out / "patches" / "client.py.patch").read_text()
+        self.assertIn('.get("note", None)', patch)
+
+    def test_duplicate_sha_not_reprocessed(self):
+        status, body = self._push(sha="dupsha0001")
+        self.assertEqual(status, 202)
+        self.assertEqual(len(body["jobs"]), 1)
+        status, body = self._push(sha="dupsha0001")
+        self.assertEqual(status, 202)
+        self.assertEqual(body["jobs"], [])
+
+    def test_hook_hidden_without_secret(self):
+        registry = JobRegistry()
+        httpd = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(self.jobs_dir, registry, self.auth, subscriptions=self.subs),
+        )
+        port = httpd.server_address[1]
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request("POST", "/v1/hooks/github", body=b"{}", headers={"Content-Type": "application/json"})
+            res = conn.getresponse()
+            res.read()
+            conn.close()
+            self.assertEqual(res.status, 404)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
 
 
 if __name__ == "__main__":
