@@ -10,6 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Admin API for `datapi serve` tenant management**: `--admin-key` (or
+  `DATAPI_ADMIN_KEY`) enables `/v1/admin/*` behind a separate bearer token
+  — `GET /v1/admin/tenants`, `PUT /v1/admin/tenants/{id}` (name/limits
+  upsert with the same positive-int validation), `POST
+  /v1/admin/tenants/{id}/keys` (mints `dapi_…` keys; plaintext returned
+  once, `sha256:` digests persisted back to the tenants config with
+  optional `label`/`created` metadata), and `DELETE
+  /v1/admin/tenants/{id}/keys/{key_id}` (revoke by digest prefix). Admin
+  mutations require a `--tenants` config loaded from disk (503 otherwise)
+  and share the loopback Origin gate.
 - **Job cancellation for `datapi serve`**: `POST /v1/jobs/{id}/cancel`
   marks a queued/running job `cancelled` (409 otherwise, tenant-scoped,
   same Origin gate). Queued jobs are skipped at invoke time;

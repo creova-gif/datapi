@@ -77,10 +77,13 @@ new dataset ─┘                       TYPE_CHANGED, BREAKING vs NON_BREAKING
 ## Hosted control plane (Approach B)
 
 `datapi serve` is the local scaffold of the hosted generation service: a
-loopback-default HTTP job API (`POST /v1/generate`, `GET /v1/jobs/<id>`,
-`GET /v1/jobs/<id>/artifact`) with JSON-only content-type enforcement,
-loopback Origin requirements, absolute output paths, and a mock-row cap.
-Design: `docs/designs/2026-11-30-approach-b-hosted-platform.md`.
+loopback-default HTTP job API (`POST /v1/generate` JSON or multipart,
+`GET /v1/jobs`, `GET /v1/jobs/<id>`, `GET /v1/jobs/<id>/download`,
+`POST /v1/jobs/<id>/cancel`, `GET /v1/usage`) with content-type
+enforcement, loopback Origin requirements, tenant-scoped API keys, and
+an `/v1/admin/*` tenant/key-management surface behind a separate admin
+bearer token. Design:
+`docs/designs/2026-11-30-approach-b-hosted-platform.md`.
 
 ## Studio
 
