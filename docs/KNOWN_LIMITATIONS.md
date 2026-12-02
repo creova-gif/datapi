@@ -79,7 +79,10 @@ PRODUCT_ROADMAP.md.
   and workers are one OS process per job (no cgroups/CPU-RAM limits, no
   worker pools — spawn overhead per job). Default `--job-runner process`
   gives hard-kill timeouts; `thread` mode is cooperative only (a hung
-  `generate_project` cannot be killed). `--tenants` adds API-key auth,
+  `generate_project` cannot be killed). `POST /v1/jobs/{id}/cancel`
+  kills process-mode workers immediately but is cooperative in thread
+  mode, and the cancel flag is in-memory only (a restarted control plane
+  forgets pending cancellations). `--tenants` adds API-key auth,
   per-tenant isolation, and scaffold metering (per-UTC-day `jobs_per_day`
   quota — the check-then-record is not atomic under concurrent submits —
   a `concurrent` plan override, and `/v1/usage`). Multipart uploads are

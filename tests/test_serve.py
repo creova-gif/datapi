@@ -170,6 +170,41 @@ class TestServeScaffold(unittest.TestCase):
         status, _, _ = self._request_raw("GET", f"/v1/jobs/{job['job_id']}/download")
         self.assertEqual(status, 409)
 
+    def test_cancel_queued_job(self):
+        job = self.registry.create({"data": "/tmp/x.csv"})
+        status, body = self._request("POST", f"/v1/jobs/{job['job_id']}/cancel")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status"], "cancelled")
+        self.assertFalse(body["worker_killed"])
+        # Second cancel is rejected — job is already terminal.
+        status, _ = self._request("POST", f"/v1/jobs/{job['job_id']}/cancel")
+        self.assertEqual(status, 409)
+
+    def test_cancel_unknown_job_404(self):
+        status, _ = self._request("POST", "/v1/jobs/nope/cancel")
+        self.assertEqual(status, 404)
+
+    def test_cancel_succeeded_job_409(self):
+        csv_path = self._write_csv("cancel.csv")
+        _, body = self._request(
+            "POST", "/v1/generate", {"data": csv_path, "name": "cancelapi"}
+        )
+        job = self._wait_for(body["job_id"])
+        self.assertEqual(job["status"], "succeeded")
+        status, _ = self._request("POST", f"/v1/jobs/{body['job_id']}/cancel")
+        self.assertEqual(status, 409)
+
+    def test_cancel_rejects_foreign_origin(self):
+        job = self.registry.create({"data": "/tmp/x.csv"})
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request(
+            "POST", f"/v1/jobs/{job['job_id']}/cancel",
+            headers={"Origin": "https://evil.example.com"},
+        )
+        res = conn.getresponse()
+        self.assertEqual(res.status, 403)
+        conn.close()
+
     @staticmethod
     def _multipart(fields, files, boundary="----pytestboundary"):
         out = b""
@@ -462,6 +497,22 @@ class TestServeTenancy(unittest.TestCase):
         self.assertEqual(status, 404)
         status, _ = _dl("wrong")
         self.assertEqual(status, 401)
+
+    def test_cancel_tenant_scoped(self):
+        job = self.registry.create({"data": "/tmp/x.csv"}, tenant_id="acme")
+
+        def _cancel(token):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            headers = {"Authorization": f"Bearer {token}"} if token else {}
+            conn.request("POST", f"/v1/jobs/{job['job_id']}/cancel", headers=headers)
+            res = conn.getresponse()
+            json.loads(res.read())
+            conn.close()
+            return res.status
+
+        self.assertEqual(_cancel("dapi_globex_secret"), 404)
+        self.assertEqual(_cancel(None), 401)
+        self.assertEqual(_cancel("dapi_acme_secret"), 200)
 
     def test_prehashed_key_accepted(self):
         import hashlib
