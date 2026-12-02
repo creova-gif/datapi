@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Admin key rotation for `datapi serve`**: `--admin-key` /
+  `DATAPI_ADMIN_KEY` now accept a comma-separated list (or an iterable via
+  the API) — multiple keys stay valid simultaneously so operators can add
+  a new key, roll clients over, and drop the old one without downtime.
 - **Auto-PR creation for drift jobs**: subscriptions gain `auto_pr` +
   `consumer_repo` (+ optional `pr_base`); with `--github-app-id` /
   `--github-app-key` (or `DATAPI_GITHUB_APP_ID`/`DATAPI_GITHUB_APP_KEY`)
