@@ -32,7 +32,7 @@ decision recorded in `docs/designs/apigen-schema-to-api-wedge.md`.
 - [x] Pyodide WASM in-browser runtime in Studio — simulator executes the service contract in real CPython under WebAssembly.
 
 ### M3 — Hosted platform (Approach B)
-- [~] Multi-tenant control plane (extends `serve` scaffold): API-key tenant auth, per-tenant job isolation, bounded job queue (global/per-tenant caps, 429 on full queue, cooperative timeouts), durable SQLite job store, and scaffold metering (`jobs_per_day` quota, `concurrent` override, `/v1/usage`) shipped; per-tenant build workers (process isolation) remain.
+- [~] Multi-tenant control plane (extends `serve` scaffold): API-key tenant auth, per-tenant job isolation, bounded job queue (global/per-tenant caps, 429 on full queue), durable SQLite job store, scaffold metering (`jobs_per_day` quota, `concurrent` override, `/v1/usage`), authenticated multipart upload, and process-isolated build workers (`--job-runner process`, hard-kill timeouts) shipped; resource-limited worker pools remain.
 - [ ] Hosted drift-webhook GitHub App for consumer patch PRs.
 - [~] Metering/entitlements + managed data-plane runtime: scaffold metering shipped on `serve`; billing integration and managed data-plane deploys remain.
 - [ ] EdgeGate authorization + SmallCloud deployment integrations (evaluation in COMMERCIALIZATION.md).

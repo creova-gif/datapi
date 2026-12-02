@@ -34,7 +34,7 @@ from urllib.parse import urlparse
 from datapi.infer import infer_from_file, infer_from_directory
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project
-from datapi.jobqueue import JobScheduler
+from datapi.jobqueue import JobScheduler, ProcessJobRunner
 from datapi.metering import UsageMeter
 from datapi.multipart import MultipartError, parse_multipart
 
@@ -220,6 +220,49 @@ class JobRegistry:
                 self._persist(self._jobs[job_id])
 
 
+class JobTimeoutError(Exception):
+    """Raised when a job's cooperative deadline passes mid-pipeline."""
+
+
+def build_project(
+    spec: Dict[str, Any],
+    jobs_dir: Path,
+    tenant_id: Optional[str],
+    job_id: str,
+    deadline: Optional[float] = None,
+):
+    """Runs infer -> plan -> generate for one job.
+
+    Returns ``(out_dir, files)``. ``deadline`` is a ``time.monotonic()``
+    checkpoint checked between pipeline stages; exceeding it raises
+    ``JobTimeoutError``. Used by both the in-process thread runner and the
+    isolated subprocess worker (``datapi.jobworker``).
+    """
+
+    def _expired() -> bool:
+        return deadline is not None and time.monotonic() > deadline
+
+    data_path = Path(spec["data"])
+    if data_path.is_dir():
+        schemas = infer_from_directory(data_path)
+    else:
+        schemas = infer_from_file(data_path, resource_name=spec.get("name"))
+    if _expired():
+        raise JobTimeoutError("job timeout exceeded")
+    plan = create_api_plan(
+        schemas,
+        intent=spec.get("intent"),
+        auth_enabled=bool(spec.get("auth")),
+        mock_count=int(spec.get("mock") or 0),
+    )
+    if _expired():
+        raise JobTimeoutError("job timeout exceeded")
+    tenant_dir = _DEFAULT_TENANT_DIR if not tenant_id else tenant_id
+    out_dir = (jobs_dir / tenant_dir / job_id).resolve()
+    files = generate_project(plan, out_dir)
+    return out_dir, files
+
+
 def run_generation(
     job: Dict[str, Any],
     jobs_dir: Path,
@@ -231,46 +274,25 @@ def run_generation(
     ``timeout_seconds`` is a cooperative deadline checked between pipeline
     stages — stdlib Python cannot interrupt a running thread, so exceeding
     it marks the job ``timeout`` at the next checkpoint rather than killing
-    in-flight work.
+    in-flight work. ``ProcessJobRunner`` jobs get a hard kill instead.
     """
     job_id = job["job_id"]
     spec = job["spec"]
     deadline = time.monotonic() + timeout_seconds if timeout_seconds is not None else None
 
-    def _expired() -> bool:
-        return deadline is not None and time.monotonic() > deadline
-
-    def _timeout() -> None:
-        registry.update(job_id, status="timeout", error=f"exceeded {timeout_seconds}s job timeout")
-
     registry.update(job_id, status="running")
     try:
-        data_path = Path(spec["data"])
-        if data_path.is_dir():
-            schemas = infer_from_directory(data_path)
-        else:
-            schemas = infer_from_file(data_path, resource_name=spec.get("name"))
-        if _expired():
-            _timeout()
-            return
-        plan = create_api_plan(
-            schemas,
-            intent=spec.get("intent"),
-            auth_enabled=bool(spec.get("auth")),
-            mock_count=int(spec.get("mock") or 0),
+        out_dir, files = build_project(
+            spec, jobs_dir, job.get("tenant_id"), job_id, deadline=deadline
         )
-        if _expired():
-            _timeout()
-            return
-        tenant_dir = _DEFAULT_TENANT_DIR if not job.get("tenant_id") else job["tenant_id"]
-        out_dir = (jobs_dir / tenant_dir / job_id).resolve()
-        files = generate_project(plan, out_dir)
         registry.update(
             job_id,
             status="succeeded",
             output_dir=str(out_dir),
             files=sorted(files.keys()),
         )
+    except JobTimeoutError:
+        registry.update(job_id, status="timeout", error=f"exceeded {timeout_seconds}s job timeout")
     except Exception as exc:  # job boundary: record failure, keep server alive
         registry.update(job_id, status="failed", error=str(exc))
 
@@ -488,6 +510,7 @@ def serve(
     max_queue: int = 100,
     timeout_seconds: Optional[float] = 300,
     max_upload_bytes: int = _DEFAULT_MAX_UPLOAD_BYTES,
+    job_runner: str = "process",
 ) -> None:
     jobs_dir.mkdir(parents=True, exist_ok=True)
     registry = JobRegistry(db_path=jobs_dir / "jobs.db")
@@ -495,8 +518,9 @@ def serve(
     per_tenant_limit = None
     if auth is not None:
         per_tenant_limit = lambda t: auth.limits(t).get("concurrent")
+    runner = ProcessJobRunner() if job_runner == "process" else run_generation
     scheduler = JobScheduler(
-        run_generation,
+        runner,
         jobs_dir,
         registry,
         max_global=max_global,
