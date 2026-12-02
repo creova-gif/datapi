@@ -9,14 +9,18 @@ same in-process model:
 - per-tenant concurrency cap (``max_per_tenant``; ``None`` tenant = the
   unauthenticated scaffold bucket)
 - bounded queue depth (``max_queue``) — submit returns False → HTTP 429
-- cooperative job timeout (``timeout_seconds``) checked between pipeline
-  stages; stdlib Python cannot kill a running thread, so a timeout marks
-  the job failed rather than terminating in-flight work
+- job timeout (``timeout_seconds``): with ``ProcessJobRunner`` the worker
+  subprocess is hard-killed on expiry; the in-process thread runner only
+  gets cooperative between-stage deadline checks
 
-All primitives are stdlib (``threading``, ``collections.deque``).
+All primitives are stdlib (``threading``, ``subprocess``, ``json``).
 """
 
+import json
+import subprocess
+import sys
 import threading
+from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 
@@ -106,3 +110,83 @@ class JobScheduler:
 
     def _invoke(self, job: Dict[str, Any]) -> None:
         self._runner(job, self.jobs_dir, self.registry, self.timeout_seconds)
+
+
+class ProcessJobRunner:
+    """Runner that executes each job in a ``python -m datapi.jobworker``
+    subprocess, giving real per-tenant build-worker isolation.
+
+    Unlike the in-process thread runner, the scheduler's
+    ``timeout_seconds`` is a hard limit: on expiry the worker process is
+    killed (``proc.kill()``), so a hung or runaway generation cannot
+    occupy a worker slot forever. The worker still receives the timeout
+    as a cooperative backstop for the orphaned-worker case.
+
+    Matches the ``runner`` callable signature used by ``JobScheduler``:
+    ``(job, jobs_dir, registry, timeout_seconds)``.
+    """
+
+    def __init__(self, python_executable: Optional[str] = None):
+        self._python = python_executable or sys.executable
+
+    def __call__(
+        self,
+        job: Dict[str, Any],
+        jobs_dir: Any,
+        registry: Any,
+        timeout_seconds: Optional[float],
+    ) -> None:
+        job_id = job["job_id"]
+        registry.update(job_id, status="running")
+        jobs_dir = Path(jobs_dir)
+        result_path = jobs_dir / "_results" / f"{job_id}.json"
+        result_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "job_id": job_id,
+            "spec": job.get("spec") or {},
+            "tenant_id": job.get("tenant_id"),
+            "jobs_dir": str(jobs_dir),
+            "result_path": str(result_path),
+            "timeout_seconds": timeout_seconds,
+        }
+        proc = subprocess.Popen(
+            [self._python, "-m", "datapi.jobworker"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            _, stderr = proc.communicate(input=json.dumps(payload), timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            registry.update(
+                job_id,
+                status="timeout",
+                error=f"exceeded {timeout_seconds}s job timeout (worker killed)",
+            )
+            return
+        try:
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            tail = (stderr or "")[-2000:]
+            registry.update(
+                job_id,
+                status="failed",
+                error=f"worker exited {proc.returncode} without a result: {tail}",
+            )
+            return
+        if result.get("status") == "succeeded":
+            registry.update(
+                job_id,
+                status="succeeded",
+                output_dir=result.get("output_dir"),
+                files=result.get("files") or [],
+            )
+        else:
+            registry.update(
+                job_id,
+                status=result.get("status") or "failed",
+                error=result.get("error"),
+            )

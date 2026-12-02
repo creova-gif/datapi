@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Process-isolated build workers for `datapi serve`**: `serve()` now
+  defaults to `--job-runner process`, which executes each generation job
+  in a `python -m datapi.jobworker` subprocess (`datapi/jobworker.py`).
+  Job timeouts become hard kills (`proc.kill()` on expiry) instead of
+  cooperative between-stage checks; the worker still gets the deadline as
+  an orphan backstop. Results return via `<jobs-dir>/_results/<id>.json`.
+  The infer→plan→generate pipeline was extracted into
+  `serve.build_project()` shared by both runners; `--job-runner thread`
+  preserves the old in-process behavior.
 - **Authenticated multipart upload for `datapi serve`**: `POST
   /v1/generate` now accepts `multipart/form-data` alongside JSON. File
   parts named `data` are stored per-tenant under

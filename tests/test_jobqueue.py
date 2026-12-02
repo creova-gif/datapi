@@ -6,7 +6,7 @@ import time
 import unittest
 from pathlib import Path
 
-from datapi.jobqueue import JobScheduler
+from datapi.jobqueue import JobScheduler, ProcessJobRunner
 from datapi.serve import JobRegistry, run_generation
 
 
@@ -143,6 +143,57 @@ class TestJobScheduler(unittest.TestCase):
         deadline = time.time() + 5
         while sched.pending > 0 and time.time() < deadline:
             time.sleep(0.02)
+
+
+class TestProcessJobRunner(unittest.TestCase):
+    """Subprocess isolation: real kill on timeout, result via result.json."""
+
+    def _wait(self, reg, job_id, timeout=15):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            job = reg.get(job_id)
+            if job["status"] in ("succeeded", "failed", "timeout"):
+                return job
+            time.sleep(0.05)
+        return reg.get(job_id)
+
+    def test_process_job_succeeds(self):
+        with tempfile.TemporaryDirectory() as td:
+            csv = Path(td) / "widgets.csv"
+            csv.write_text("id,name,price\n1,Widget,9.99\n2,Gadget,19.99\n")
+            reg = JobRegistry()
+            runner = ProcessJobRunner()
+            job = reg.create({"data": str(csv), "name": "widget"}, tenant_id="acme")
+            runner(job, Path(td), reg, 60)
+            done = self._wait(reg, job["job_id"])
+            self.assertEqual(done["status"], "succeeded")
+            self.assertIn("app/main.py", done["files"])
+            self.assertTrue((Path(done["output_dir"]) / "app/main.py").exists())
+            # Output landed in the tenant-scoped dir, not _default.
+            self.assertIn("acme", done["output_dir"])
+
+    def test_process_job_hard_timeout_kills_worker(self):
+        with tempfile.TemporaryDirectory() as td:
+            csv = Path(td) / "widgets.csv"
+            csv.write_text("id,name\n1,x\n")
+            reg = JobRegistry()
+            runner = ProcessJobRunner()
+            job = reg.create({"data": str(csv)}, tenant_id=None)
+            # 1ms deadline: parent communicate() times out (or the worker's
+            # own backstop deadline fires) — either way status is 'timeout'.
+            runner(job, Path(td), reg, 0.001)
+            done = self._wait(reg, job["job_id"])
+            self.assertEqual(done["status"], "timeout")
+
+    def test_process_job_failure_reported(self):
+        with tempfile.TemporaryDirectory() as td:
+            reg = JobRegistry()
+            runner = ProcessJobRunner()
+            job = reg.create({"data": "/nonexistent/nope.csv"})
+            runner(job, Path(td), reg, 60)
+            done = self._wait(reg, job["job_id"])
+            self.assertEqual(done["status"], "failed")
+            self.assertTrue(done["error"])
 
 
 class TestJobTimeout(unittest.TestCase):
