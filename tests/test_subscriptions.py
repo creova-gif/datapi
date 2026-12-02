@@ -81,6 +81,26 @@ class TestSubscriptionStore(unittest.TestCase):
         store.mark_processed("s1", "sha")
         self.assertEqual(len(store.for_repo("acme/widgets")), 1)
 
+    def test_upsert_remove_all_get(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "subs.json"
+            path.write_text(json.dumps({"subscriptions": [self._sub()]}))
+            store = SubscriptionStore.load(path)
+            store.mark_processed("s1", "sha1")
+            # Update keeps last_sha (dedup state survives edits).
+            store.upsert(self._sub(repo="acme/widgets-v2"))
+            sub = store.get("s1")
+            self.assertEqual(sub["repo"], "acme/widgets-v2")
+            self.assertEqual(sub["last_sha"], "sha1")
+            self.assertEqual(len(store.all()), 1)
+            store.upsert(self._sub(id="s2", repo="acme/other"))
+            self.assertEqual(len(store.all()), 2)
+            self.assertTrue(store.remove("s2"))
+            self.assertFalse(store.remove("s2"))
+            self.assertEqual(len(store.all()), 1)
+            reloaded = SubscriptionStore.load(path)
+            self.assertEqual([s["id"] for s in reloaded.all()], ["s1"])
+
 
 if __name__ == "__main__":
     unittest.main()

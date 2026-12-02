@@ -756,6 +756,7 @@ class TestServeWebhooks(unittest.TestCase):
                 cls.auth,
                 subscriptions=cls.subs,
                 webhook_secret=cls.SECRET,
+                admin_key="adm_hooks",
             ),
         )
         cls.port = cls.httpd.server_address[1]
@@ -842,6 +843,69 @@ class TestServeWebhooks(unittest.TestCase):
         status, body = self._push(sha="dupsha0001")
         self.assertEqual(status, 202)
         self.assertEqual(body["jobs"], [])
+
+    def _admin(self, method, path, body=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        payload = json.dumps(body).encode() if body is not None else None
+        headers = {"Authorization": "Bearer adm_hooks"}
+        if payload:
+            headers["Content-Type"] = "application/json"
+        conn.request(method, path, body=payload, headers=headers)
+        res = conn.getresponse()
+        data = json.loads(res.read())
+        conn.close()
+        return res.status, data
+
+    def test_admin_subscription_crud(self):
+        status, body = self._admin("GET", "/v1/admin/subscriptions")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["subscriptions"]), 1)
+
+        status, body = self._admin(
+            "PUT",
+            "/v1/admin/subscriptions/acme-billing",
+            {
+                "repo": "acme/billing-api",
+                "baseline": "/tmp/b.json",
+                "data": "/tmp/b.csv",
+                "tenant_id": "acme",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["subscription"]["id"], "acme-billing")
+        # Persisted to the subscriptions file.
+        reloaded = SubscriptionStore.load(
+            Path(self._tmpdir.name) / "subs.json"
+        )
+        self.assertIsNotNone(reloaded.get("acme-billing"))
+
+        # Unknown tenant rejected.
+        status, _ = self._admin(
+            "PUT",
+            "/v1/admin/subscriptions/bad-tenant",
+            {"repo": "a/b", "baseline": "/x", "data": "/y", "tenant_id": "ghost"},
+        )
+        self.assertEqual(status, 422)
+        # Invalid repo rejected.
+        status, _ = self._admin(
+            "PUT",
+            "/v1/admin/subscriptions/bad-repo",
+            {"repo": "noslash", "baseline": "/x", "data": "/y"},
+        )
+        self.assertEqual(status, 422)
+
+        status, body = self._admin("DELETE", "/v1/admin/subscriptions/acme-billing")
+        self.assertEqual(status, 200)
+        status, _ = self._admin("DELETE", "/v1/admin/subscriptions/acme-billing")
+        self.assertEqual(status, 404)
+
+    def test_admin_subscription_routes_require_admin_key(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("GET", "/v1/admin/subscriptions")
+        res = conn.getresponse()
+        res.read()
+        conn.close()
+        self.assertEqual(res.status, 401)
 
     def test_hook_hidden_without_secret(self):
         registry = JobRegistry()
