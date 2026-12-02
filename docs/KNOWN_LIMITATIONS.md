@@ -91,7 +91,11 @@ PRODUCT_ROADMAP.md.
   scanning), and retained after the job. `--admin-key` is a single shared
   bearer token (no rotation, expiry, or audit log), and admin mutations
   rewrite the tenants JSON file in place — concurrent external edits can
-  be lost. It is not the hosted platform;
+  be lost. Drift watches (`--subscriptions`) are file-managed (no admin
+  API yet), baselines and data paths are server-local, drift jobs support
+  single-source data only (no multi-table dirs), `last_sha` dedup covers
+  retries but not out-of-order pushes, and nothing calls the GitHub API —
+  patch PR creation remains external. It is not the hosted platform;
   don't expose it beyond localhost without a real auth/mTLS layer.
 
 ## Commercial layer

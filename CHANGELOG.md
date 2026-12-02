@@ -10,6 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Drift-watch webhook receiver for `datapi serve`**: `POST
+  /v1/hooks/github` verifies `X-Hub-Signature-256` HMAC
+  (`--webhook-secret`/`DATAPI_WEBHOOK_SECRET`) and turns `push` events
+  into `kind:"drift"` jobs on the same bounded queue and isolated
+  workers. `--subscriptions SUBSCRIPTIONS_JSON` registers watches
+  (`repo`, `baseline` SchemaDef JSON, `data` source, optional
+  `tenant_id`/`consumer_dir`/`update_baseline`); each job writes
+  `drift_report.json`, `pr_body.md`, and consumer `.patch` files, with
+  `last_sha` dedup for webhook retries. `datapi/subscriptions.py` adds
+  the store plus `schema_to_dict`/`schema_from_dict` baseline serde.
 - **Admin API for `datapi serve` tenant management**: `--admin-key` (or
   `DATAPI_ADMIN_KEY`) enables `/v1/admin/*` behind a separate bearer token
   — `GET /v1/admin/tenants`, `PUT /v1/admin/tenants/{id}` (name/limits

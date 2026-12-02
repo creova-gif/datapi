@@ -44,6 +44,7 @@ from datapi.deployer import (
     generate_deployment_bundle,
 )
 from datapi.serve import TenantAuth, serve
+from datapi.subscriptions import SubscriptionStore
 
 
 def _is_sqlite_source(raw_arg: str, resolved: Path) -> bool:
@@ -448,6 +449,17 @@ def cmd_serve(args: argparse.Namespace) -> None:
         except (OSError, ValueError) as exc:
             print(f"❌ Error: cannot load tenants config '{tenants_path}': {exc}")
             sys.exit(1)
+    subscriptions = None
+    subscriptions_path = getattr(args, "subscriptions", None)
+    if subscriptions_path:
+        try:
+            subscriptions = SubscriptionStore.load(Path(subscriptions_path))
+        except (OSError, ValueError) as exc:
+            print(f"❌ Error: cannot load subscriptions file '{subscriptions_path}': {exc}")
+            sys.exit(1)
+    webhook_secret = getattr(args, "webhook_secret", None)
+    if webhook_secret and subscriptions is None:
+        print("⚠️  --webhook-secret set but no --subscriptions file; /v1/hooks/github stays disabled")
     serve(
         host=args.host,
         port=args.port,
@@ -460,6 +472,8 @@ def cmd_serve(args: argparse.Namespace) -> None:
         max_upload_bytes=args.max_upload_mb * 1024 * 1024,
         job_runner=args.job_runner,
         admin_key=args.admin_key,
+        subscriptions=subscriptions,
+        webhook_secret=webhook_secret,
     )
 
 
@@ -654,6 +668,21 @@ def build_parser() -> argparse.ArgumentParser:
         "and plan limits "
         "({'tenants': {'<id>': {'keys': ['dapi_...'], 'limits': {'jobs_per_day': 100, 'concurrent': 2}}}}). "
         "Without it the scaffold stays unauthenticated.",
+    )
+    serve_parser.add_argument(
+        "--subscriptions",
+        metavar="SUBSCRIPTIONS_JSON",
+        help="Path to a drift-watch subscriptions file enabling POST /v1/hooks/github "
+        "({'subscriptions': [{'id', 'repo': 'owner/name', 'baseline': 'schema.json', "
+        "'data': 'updated.csv', 'tenant_id'?, 'consumer_dir'?, 'update_baseline'?}]}). "
+        "Verified push events enqueue drift-detection jobs.",
+    )
+    serve_parser.add_argument(
+        "--webhook-secret",
+        default=os.environ.get("DATAPI_WEBHOOK_SECRET"),
+        metavar="SECRET",
+        help="GitHub webhook secret for X-Hub-Signature-256 verification on "
+        "/v1/hooks/github (or set DATAPI_WEBHOOK_SECRET). Requires --subscriptions.",
     )
     serve_parser.add_argument("--max-jobs", type=int, default=4, help="Global concurrent generation jobs (default: 4)")
     serve_parser.add_argument("--max-jobs-per-tenant", type=int, default=2, help="Concurrent generation jobs per tenant (default: 2)")

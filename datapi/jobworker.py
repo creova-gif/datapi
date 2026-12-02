@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict
 
-from datapi.serve import JobTimeoutError, build_project
+from datapi.serve import JobTimeoutError, run_job_body
 
 
 def run_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -34,12 +34,13 @@ def run_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     timeout = payload.get("timeout_seconds")
     deadline = time.monotonic() + timeout if timeout is not None else None
     try:
-        out_dir, files = build_project(
+        out_dir, files = run_job_body(
             payload["spec"],
             Path(payload["jobs_dir"]),
             payload.get("tenant_id"),
             payload["job_id"],
             deadline=deadline,
+            should_abort=None,
         )
         return {
             "status": "succeeded",
