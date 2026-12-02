@@ -26,6 +26,7 @@ the baseline defeats drift detection.
 """
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -126,6 +127,8 @@ class SubscriptionStore:
                 raise ValueError(f"subscription missing required field '{field_name}'")
         if "/" not in str(sub["repo"]):
             raise ValueError(f"subscription '{sub.get('id')}' repo must be 'owner/name'")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(sub["id"])):
+            raise ValueError("subscription id must match [A-Za-z0-9_-]{1,64}")
 
     @classmethod
     def load(cls, path: Path) -> "SubscriptionStore":
@@ -133,6 +136,37 @@ class SubscriptionStore:
 
     def for_repo(self, repo: str) -> List[Dict[str, Any]]:
         return [s for s in self._subs if s.get("repo") == repo]
+
+    def all(self) -> List[Dict[str, Any]]:
+        return list(self._subs)
+
+    def get(self, sub_id: str) -> Optional[Dict[str, Any]]:
+        for sub in self._subs:
+            if sub.get("id") == sub_id:
+                return sub
+        return None
+
+    def upsert(self, sub: Dict[str, Any]) -> Dict[str, Any]:
+        """Creates or replaces a subscription by ``id``; persists."""
+        self._validate(sub)
+        for i, existing in enumerate(self._subs):
+            if existing.get("id") == sub["id"]:
+                merged = dict(existing)
+                merged.update(sub)
+                self._subs[i] = merged
+                self._persist()
+                return merged
+        self._subs.append(dict(sub))
+        self._persist()
+        return sub
+
+    def remove(self, sub_id: str) -> bool:
+        before = len(self._subs)
+        self._subs = [s for s in self._subs if s.get("id") != sub_id]
+        if len(self._subs) == before:
+            return False
+        self._persist()
+        return True
 
     def mark_processed(self, sub_id: str, sha: str) -> None:
         for sub in self._subs:

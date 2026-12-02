@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Subscription admin API for `datapi serve` drift watches**:
+  `GET`/`PUT`/`DELETE /v1/admin/subscriptions[/{id}]` under the existing
+  admin key — list, merge-upsert (preserves server-managed `last_sha`,
+  rejects unknown `tenant_id` and malformed entries → 422), and delete,
+  persisted atomically to the subscriptions file. `SubscriptionStore`
+  gained `all`/`get`/`upsert`/`remove` plus id-format validation.
 - **Drift-watch webhook receiver for `datapi serve`**: `POST
   /v1/hooks/github` verifies `X-Hub-Signature-256` HMAC
   (`--webhook-secret`/`DATAPI_WEBHOOK_SECRET`) and turns `push` events

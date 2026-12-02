@@ -734,6 +734,43 @@ def make_handler(
                     self._send_json(
                         200, {"tenants": [auth.describe(t) for t in sorted(auth.tenants)]}
                     )
+                elif method == "GET" and rest == "subscriptions":
+                    if subscriptions is None:
+                        self._send_json(404, {"detail": "subscriptions not configured"})
+                    else:
+                        self._send_json(200, {"subscriptions": subscriptions.all()})
+                elif (
+                    method == "PUT"
+                    and len(parts) == 2
+                    and parts[0] == "subscriptions"
+                ):
+                    if subscriptions is None:
+                        self._send_json(404, {"detail": "subscriptions not configured"})
+                        return
+                    payload = self._read_json_body()
+                    if payload is None and (self.headers.get("Content-Length") or "0") != "0":
+                        self._send_json(400, {"detail": "request body must be a JSON object"})
+                        return
+                    sub = dict(payload or {})
+                    sub["id"] = parts[1]
+                    sub.pop("last_sha", None)  # dedup state is server-managed
+                    tenant_id = sub.get("tenant_id")
+                    if tenant_id is not None and tenant_id not in auth.tenants:
+                        self._send_json(422, {"detail": f"unknown tenant '{tenant_id}'"})
+                        return
+                    self._send_json(200, {"subscription": subscriptions.upsert(sub)})
+                elif (
+                    method == "DELETE"
+                    and len(parts) == 2
+                    and parts[0] == "subscriptions"
+                ):
+                    if subscriptions is None:
+                        self._send_json(404, {"detail": "subscriptions not configured"})
+                        return
+                    if not subscriptions.remove(parts[1]):
+                        self._send_json(404, {"detail": "subscription not found"})
+                    else:
+                        self._send_json(200, {"deleted": parts[1]})
                 elif method == "PUT" and len(parts) == 2 and parts[0] == "tenants":
                     payload = self._read_json_body()
                     if payload is None and (self.headers.get("Content-Length") or "0") != "0":
