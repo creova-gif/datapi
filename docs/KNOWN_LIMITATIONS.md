@@ -96,8 +96,13 @@ PRODUCT_ROADMAP.md.
   log itself is append-only and unbounded — rotate it externally. Drift watches are manageable via `/v1/admin/subscriptions`
   but baselines and data paths are server-local, drift jobs support
   single-source data only (no multi-table dirs), `last_sha` dedup covers
-  retries but not out-of-order pushes, and nothing calls the GitHub API —
-  patch PR creation remains external. Artifact retention is opt-in
+  retries but not out-of-order pushes. With `auto_pr` + `consumer_repo`
+  on a subscription and `--github-app-id`/`--github-app-key` configured,
+  drift jobs open consumer PRs via `datapi/githubapp.py` — the App JWT is
+  RS256-signed by shelling out to `openssl` (required on PATH), tokens
+  are cached per repo, PR creation is best-effort (errors land in
+  `drift_report.json`, never fail the job), and each PR commits files
+  individually via the Contents API (no atomic multi-file commit). Artifact retention is opt-in
   (`--retain-days`, mtime-based — a clock skew or manual `touch` can
   extend artifact life) and the jobs/metering databases grow unbounded.
   It is not the hosted platform;

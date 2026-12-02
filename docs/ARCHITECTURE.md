@@ -82,7 +82,14 @@ loopback-default HTTP job API (`POST /v1/generate` JSON or multipart,
 `POST /v1/jobs/<id>/cancel`, `GET /v1/usage`) with content-type
 enforcement, loopback Origin requirements, tenant-scoped API keys, and
 an `/v1/admin/*` tenant/key-management surface behind a separate admin
-bearer token. Design:
+bearer token. It also hosts the drift pipeline: HMAC-verified
+`POST /v1/hooks/github` push events enqueue `kind:"drift"` jobs that diff
+a stored baseline `SchemaDef` against an updated data source and emit
+`drift_report.json`, `pr_body.md`, and consumer `.patch` files;
+subscriptions (`datapi/subscriptions.py`) can set `auto_pr` +
+`consumer_repo` to open consumer PRs via `datapi/githubapp.py` (App JWT
+signed by `openssl`, installation tokens, Contents/Refs/Pulls API).
+Design:
 `docs/designs/2026-11-30-approach-b-hosted-platform.md`.
 
 ## Studio

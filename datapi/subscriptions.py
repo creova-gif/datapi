@@ -127,6 +127,12 @@ class SubscriptionStore:
                 raise ValueError(f"subscription missing required field '{field_name}'")
         if "/" not in str(sub["repo"]):
             raise ValueError(f"subscription '{sub.get('id')}' repo must be 'owner/name'")
+        if sub.get("auto_pr"):
+            consumer_repo = sub.get("consumer_repo")
+            if not consumer_repo or "/" not in str(consumer_repo):
+                raise ValueError(
+                    f"subscription '{sub.get('id')}' auto_pr requires 'consumer_repo' as 'owner/name'"
+                )
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(sub["id"])):
             raise ValueError("subscription id must match [A-Za-z0-9_-]{1,64}")
 
