@@ -131,6 +131,150 @@ class TestServeScaffold(unittest.TestCase):
         status, _ = self._request("GET", "/nope")
         self.assertEqual(status, 404)
 
+    @staticmethod
+    def _multipart(fields, files, boundary="----pytestboundary"):
+        out = b""
+        for name, value in fields:
+            out += (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
+                + str(value).encode()
+                + b"\r\n"
+            )
+        for name, filename, data in files:
+            out += (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; '
+                f'filename="{filename}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()
+                + data
+                + b"\r\n"
+            )
+        out += f"--{boundary}--\r\n".encode()
+        return out, f"multipart/form-data; boundary={boundary}"
+
+    def _post_multipart(self, fields, files):
+        body, ctype = self._multipart(fields, files)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("POST", "/v1/generate", body=body, headers={"Content-Type": ctype})
+        res = conn.getresponse()
+        data = json.loads(res.read())
+        conn.close()
+        return res.status, data
+
+    def _wait_for(self, job_id):
+        for _ in range(100):
+            _, job = self._request("GET", f"/v1/jobs/{job_id}")
+            if job["status"] in ("succeeded", "failed"):
+                return job
+            time.sleep(0.05)
+        return job
+
+    def test_generate_multipart_single_file(self):
+        csv = Path(self._tmpdir.name) / "up_widgets.csv"
+        csv.write_text("id,name,price\n1,Widget,9.99\n")
+        status, body = self._post_multipart(
+            [("name", "upwidget")],
+            [("data", "widgets.csv", csv.read_bytes())],
+        )
+        self.assertEqual(status, 202)
+        job = self._wait_for(body["job_id"])
+        self.assertEqual(job["status"], "succeeded")
+        # Upload landed under the tenant-scoped _uploads dir.
+        uploads = list((self.jobs_dir / "_default" / "_uploads").rglob("widgets.csv"))
+        self.assertEqual(len(uploads), 1)
+        self.assertEqual(uploads[0].read_text(), csv.read_text())
+
+    def test_generate_multipart_multi_file_uses_directory(self):
+        a = Path(self._tmpdir.name) / "m_a.csv"
+        b = Path(self._tmpdir.name) / "m_b.csv"
+        a.write_text("id,name\n1,Alpha\n")
+        b.write_text("id,title\n1,Beta\n")
+        status, body = self._post_multipart(
+            [],
+            [
+                ("data", "a.csv", a.read_bytes()),
+                ("data", "b.csv", b.read_bytes()),
+            ],
+        )
+        self.assertEqual(status, 202)
+        job = self._wait_for(body["job_id"])
+        self.assertEqual(job["status"], "succeeded")
+
+    def test_multipart_filename_traversal_sanitized(self):
+        status, body = self._post_multipart(
+            [],
+            [("data", "../../etc/evil.csv", b"id\n1\n")],
+        )
+        self.assertEqual(status, 202)
+        job = self._wait_for(body["job_id"])
+        self.assertEqual(job["status"], "succeeded")
+        uploads = list((self.jobs_dir / "_default" / "_uploads").rglob("evil.csv"))
+        self.assertEqual(len(uploads), 1)
+        # Nothing escaped the upload dir.
+        self.assertTrue(str(uploads[0].resolve()).startswith(str(self.jobs_dir.resolve())))
+
+    def test_multipart_requires_data(self):
+        status, body = self._post_multipart([("name", "x")], [])
+        self.assertEqual(status, 422)
+        self.assertIn("data", body["detail"])
+
+    def test_multipart_rejects_non_data_file_field(self):
+        status, body = self._post_multipart(
+            [], [("extra", "x.txt", b"hi")]
+        )
+        self.assertEqual(status, 422)
+        self.assertIn("unsupported file field", body["detail"])
+
+    def test_multipart_bad_boundary_rejected(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request(
+            "POST", "/v1/generate",
+            body=b"--nope\r\n\r\n--nope--\r\n",
+            headers={"Content-Type": "multipart/form-data; boundary=real"},
+        )
+        res = conn.getresponse()
+        self.assertEqual(res.status, 422)  # no 'data' field found
+        conn.close()
+
+
+class TestServeUploadLimit(unittest.TestCase):
+    """--max-upload-mb equivalent: oversized multipart bodies get 413."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.TemporaryDirectory()
+        cls.jobs_dir = Path(cls._tmpdir.name) / "jobs"
+        cls.jobs_dir.mkdir()
+        cls.registry = JobRegistry()
+        cls.httpd = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(cls.jobs_dir, cls.registry, max_upload_bytes=256),
+        )
+        cls.port = cls.httpd.server_address[1]
+        cls._thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls._thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        cls._tmpdir.cleanup()
+
+    def test_oversize_multipart_rejected(self):
+        boundary = "b"
+        body = (
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"data\"; "
+            f"filename=\"big.csv\"\r\n\r\n".encode()
+            + b"x" * 1000
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request(
+            "POST", "/v1/generate", body=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        res = conn.getresponse()
+        self.assertEqual(res.status, 413)
+        conn.close()
+
 
 class TestServeTenancy(unittest.TestCase):
     """Multi-tenant control plane: API-key auth + per-tenant isolation."""
@@ -224,6 +368,31 @@ class TestServeTenancy(unittest.TestCase):
         self.assertEqual(status, 404)
         status, globex_jobs = self._request("GET", "/v1/jobs", token="dapi_globex_secret")
         self.assertEqual(globex_jobs["jobs"], [])
+
+    def test_multipart_upload_lands_in_tenant_dir(self):
+        boundary = "bnd"
+        csv_data = b"id,name\n1,TenantWidget\n"
+        body = (
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"data\"; "
+            f"filename=\"tw.csv\"\r\n\r\n".encode()
+            + csv_data
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request(
+            "POST", "/v1/generate", body=body,
+            headers={
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+                "Authorization": "Bearer dapi_acme_secret",
+            },
+        )
+        res = conn.getresponse()
+        json.loads(res.read())
+        conn.close()
+        self.assertEqual(res.status, 202)
+        uploads = list((self.jobs_dir / "acme" / "_uploads").rglob("tw.csv"))
+        self.assertEqual(len(uploads), 1)
+        self.assertEqual(uploads[0].read_bytes(), csv_data)
 
     def test_prehashed_key_accepted(self):
         import hashlib

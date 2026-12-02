@@ -456,6 +456,7 @@ def cmd_serve(args: argparse.Namespace) -> None:
         max_per_tenant=args.max_jobs_per_tenant,
         max_queue=args.queue_size,
         timeout_seconds=args.job_timeout,
+        max_upload_bytes=args.max_upload_mb * 1024 * 1024,
     )
 
 
@@ -655,6 +656,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument("--max-jobs-per-tenant", type=int, default=2, help="Concurrent generation jobs per tenant (default: 2)")
     serve_parser.add_argument("--queue-size", type=int, default=100, help="Max queued jobs before 429 responses (default: 100)")
     serve_parser.add_argument("--job-timeout", type=float, default=300, help="Cooperative per-job timeout in seconds (default: 300)")
+    serve_parser.add_argument("--max-upload-mb", type=int, default=50, help="Max multipart upload size in MiB for POST /v1/generate (default: 50)")
     serve_parser.set_defaults(func=cmd_serve)
 
     # Deploy
