@@ -20,8 +20,9 @@ import json
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 
 class JobScheduler:
@@ -50,6 +51,9 @@ class JobScheduler:
         self._tenant_lock = threading.Lock()
         self._pending = 0
         self._pending_lock = threading.Lock()
+        self._running = 0
+        self._running_lock = threading.Lock()
+        self._stopping = False
 
     def _limit_for(self, tenant_id: Optional[str]) -> Optional[int]:
         """Effective per-tenant cap: plan override wins, then the default."""
@@ -75,8 +79,15 @@ class JobScheduler:
         with self._pending_lock:
             return self._pending
 
+    @property
+    def running(self) -> int:
+        with self._running_lock:
+            return self._running
+
     def submit(self, job: Dict[str, Any]) -> bool:
-        """Queues a job; returns False when the queue is full."""
+        """Queues a job; returns False when the queue is full or shutting down."""
+        if self._stopping:
+            return False
         with self._pending_lock:
             if self._pending >= self.max_queue:
                 return False
@@ -113,11 +124,56 @@ class JobScheduler:
         cancel = getattr(self._runner, "cancel", None)
         return bool(cancel(job_id)) if cancel is not None else False
 
+    def shutdown(self, grace_seconds: float = 10.0) -> None:
+        """Stops accepting jobs, cancels live ones, and waits up to
+        ``grace_seconds`` for them to finish before force-killing workers.
+
+        Live jobs that do not finish in time are marked ``failed`` with a
+        "server shutdown" error so the durable store never leaves them
+        stuck in ``queued``/``running`` across restarts.
+        """
+        self._stopping = True
+        deadline = time.monotonic() + max(0.0, grace_seconds)
+        # Grace period: let in-flight jobs finish on their own.
+        while self.running > 0 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        # Survivors get cancelled (cooperative abort for thread runners)
+        # and their worker processes killed.
+        live = [
+            j for j in self.registry.list()
+            if j.get("status") in ("queued", "running")
+        ]
+        for job in live:
+            self.registry.request_cancel(job["job_id"])
+        runner_shutdown = getattr(self._runner, "shutdown", None)
+        if runner_shutdown is not None:
+            runner_shutdown(0.0)
+        # request_cancel flips survivors to "cancelled"; rewrite them as
+        # failed so the durable store records *why* they stopped. Jobs that
+        # reached a real terminal state during the kill window are skipped.
+        for job in live:
+            current = self.registry.get(job["job_id"])
+            if current is not None and current.get("status") == "cancelled":
+                self.registry.update(
+                    job["job_id"],
+                    status="failed",
+                    error="server shutdown",
+                )
+
     def _invoke(self, job: Dict[str, Any]) -> None:
-        current = self.registry.get(job["job_id"])
-        if current is not None and current.get("status") == "cancelled":
-            return
-        self._runner(job, self.jobs_dir, self.registry, self.timeout_seconds)
+        with self._running_lock:
+            self._running += 1
+        try:
+            current = self.registry.get(job["job_id"])
+            if current is not None and current.get("status") == "cancelled":
+                return
+            if self._stopping:
+                self.registry.update(job["job_id"], status="failed", error="server shutdown")
+                return
+            self._runner(job, self.jobs_dir, self.registry, self.timeout_seconds)
+        finally:
+            with self._running_lock:
+                self._running -= 1
 
 
 class ProcessJobRunner:
@@ -150,6 +206,36 @@ class ProcessJobRunner:
         except (ProcessLookupError, OSError):
             return False
         return True
+
+    def shutdown(self, grace_seconds: float = 0.0) -> List[str]:
+        """Terminates all live worker subprocesses, escalating to kill.
+
+        Sends SIGTERM first, waits up to ``grace_seconds`` for clean exit,
+        then SIGKILLs survivors. Returns the job_ids that were still
+        running when shutdown began.
+        """
+        with self._procs_lock:
+            procs = dict(self._procs)
+        if not procs:
+            return []
+        for proc in procs.values():
+            if proc.poll() is None:
+                try:
+                    proc.terminate()
+                except (ProcessLookupError, OSError):
+                    pass
+        deadline = time.monotonic() + max(0.0, grace_seconds)
+        while time.monotonic() < deadline:
+            if all(proc.poll() is not None for proc in procs.values()):
+                break
+            time.sleep(0.05)
+        for proc in procs.values():
+            if proc.poll() is None:
+                try:
+                    proc.kill()
+                except (ProcessLookupError, OSError):
+                    pass
+        return list(procs)
 
     def __call__(
         self,

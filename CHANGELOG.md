@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Graceful shutdown for `datapi serve`**: SIGINT/SIGTERM now stop the
+  HTTP server and drain the job scheduler — `--shutdown-grace` seconds
+  (default 10) for in-flight jobs to finish, then surviving workers are
+  cancelled/killed and marked `failed` ("server shutdown") so the durable
+  store never leaves jobs stuck in `queued`/`running` across restarts.
+  `JobScheduler.shutdown()` + `ProcessJobRunner.shutdown()` (SIGTERM →
+  grace → SIGKILL) back it; `--shutdown-grace 0` kills immediately.
 - **Admin audit log for `datapi serve`**: every `/v1/admin/*` and
   `/v1/hooks/*` request — including rejected auth attempts — is appended
   as JSONL to `<jobs-dir>/audit.log` (timestamp, client IP, method, path,

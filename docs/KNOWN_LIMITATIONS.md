@@ -102,6 +102,8 @@ PRODUCT_ROADMAP.md.
   extend artifact life) and the jobs/metering databases grow unbounded.
   It is not the hosted platform;
   don't expose it beyond localhost without a real auth/mTLS layer.
+  Shutdown drains for `--shutdown-grace` seconds then kills workers —
+  jobs mid-flight are marked failed, not resumed on restart.
 
 ## Commercial layer
 
