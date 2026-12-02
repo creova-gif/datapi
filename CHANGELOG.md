@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Usage metering + plan limits for `datapi serve`**: `datapi/metering.py`
+  `UsageMeter` counts accepted generation jobs per tenant per UTC day in
+  `<jobs-dir>/metering.db` (SQLite, stdlib). Tenants config accepts an
+  optional `"limits"` object per tenant — `jobs_per_day` (HTTP 429 once
+  exceeded) and `concurrent` (per-tenant scheduler override) — validated
+  as positive integers at load. `GET /v1/usage` reports the caller's
+  `jobs_today`, day, and limits. Quota is checked at submit time and
+  counts only accepted jobs (queue-full 429s don't consume it).
 - **Bounded job queue + durable job store for `datapi serve`**: generation
   jobs now run through `datapi/jobqueue.py` `JobScheduler` — a global
   concurrency cap (`--max-jobs`, default 4), per-tenant cap

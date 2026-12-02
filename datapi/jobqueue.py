@@ -31,6 +31,7 @@ class JobScheduler:
         max_per_tenant: Optional[int] = 2,
         max_queue: int = 100,
         timeout_seconds: Optional[float] = 300,
+        per_tenant_limit: Optional[Callable[[Optional[str]], Optional[int]]] = None,
     ):
         self._runner = runner
         self.jobs_dir = jobs_dir
@@ -39,21 +40,31 @@ class JobScheduler:
         self.max_per_tenant = max_per_tenant
         self.max_queue = max_queue
         self.timeout_seconds = timeout_seconds
+        self._per_tenant_limit = per_tenant_limit
         self._global_sem = threading.BoundedSemaphore(max_global)
-        self._tenant_sems: Dict[Optional[str], threading.BoundedSemaphore] = {}
+        self._tenant_sems: Dict[Optional[str], tuple] = {}
         self._tenant_lock = threading.Lock()
         self._pending = 0
         self._pending_lock = threading.Lock()
 
+    def _limit_for(self, tenant_id: Optional[str]) -> Optional[int]:
+        """Effective per-tenant cap: plan override wins, then the default."""
+        if self._per_tenant_limit is not None:
+            override = self._per_tenant_limit(tenant_id)
+            if override is not None:
+                return override
+        return self.max_per_tenant
+
     def _tenant_sem(self, tenant_id: Optional[str]) -> Optional[threading.BoundedSemaphore]:
-        if self.max_per_tenant is None:
+        limit = self._limit_for(tenant_id)
+        if limit is None:
             return None
         with self._tenant_lock:
-            sem = self._tenant_sems.get(tenant_id)
-            if sem is None:
-                sem = threading.BoundedSemaphore(self.max_per_tenant)
-                self._tenant_sems[tenant_id] = sem
-            return sem
+            entry = self._tenant_sems.get(tenant_id)
+            if entry is None or entry[0] != limit:
+                entry = (limit, threading.BoundedSemaphore(limit))
+                self._tenant_sems[tenant_id] = entry
+            return entry[1]
 
     @property
     def pending(self) -> int:
