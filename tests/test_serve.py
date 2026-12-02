@@ -739,6 +739,57 @@ class TestServeAdmin(unittest.TestCase):
         after = (self.jobs_dir / "audit.log").read_text().count("\n")
         self.assertEqual(before, after)
 
+    def test_multiple_admin_keys_rotate(self):
+        # Simulates a rotation window: old + new keys both accepted.
+        registry = JobRegistry()
+        auth = TenantAuth.load(self.tenants_path)
+        httpd = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(
+                self.jobs_dir, registry, auth,
+                admin_key=["adm_old", "adm_new"],
+            ),
+        )
+        port = httpd.server_address[1]
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            for token, expected in (("adm_old", 200), ("adm_new", 200), ("adm_gone", 401)):
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                conn.request("GET", "/v1/admin/tenants", headers={"Authorization": f"Bearer {token}"})
+                res = conn.getresponse()
+                res.read()
+                conn.close()
+                self.assertEqual(res.status, expected)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_comma_separated_admin_keys(self):
+        registry = JobRegistry()
+        auth = TenantAuth.load(self.tenants_path)
+        httpd = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(
+                self.jobs_dir, registry, auth,
+                admin_key="adm_one, adm_two ,, ",
+            ),
+        )
+        port = httpd.server_address[1]
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            for token in ("adm_one", "adm_two"):
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                conn.request("GET", "/v1/admin/tenants", headers={"Authorization": f"Bearer {token}"})
+                res = conn.getresponse()
+                res.read()
+                conn.close()
+                self.assertEqual(res.status, 200)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
 
 class TestServeWebhooks(unittest.TestCase):
     """GitHub drift webhooks: HMAC-verified push -> drift-detection job."""

@@ -680,16 +680,24 @@ def make_handler(
     scheduler=None,
     meter: Optional[UsageMeter] = None,
     max_upload_bytes: int = _DEFAULT_MAX_UPLOAD_BYTES,
-    admin_key: Optional[str] = None,
+    admin_key: Optional[Any] = None,
     subscriptions: Optional[SubscriptionStore] = None,
     webhook_secret: Optional[str] = None,
     artifact_ttl_seconds: Optional[float] = None,
     github_app_id: Optional[str] = None,
     github_app_key: Optional[str] = None,
 ):
-    admin_digest = (
-        hashlib.sha256(admin_key.encode("utf-8")).hexdigest() if admin_key else None
-    )
+    # admin_key may be a single token, a comma-separated list, or an
+    # iterable — multiple digests allow zero-downtime rotation.
+    if isinstance(admin_key, str):
+        admin_keys = [k.strip() for k in admin_key.split(",") if k.strip()]
+    elif admin_key is None:
+        admin_keys = []
+    else:
+        admin_keys = [str(k).strip() for k in admin_key if str(k).strip()]
+    admin_digests = {
+        hashlib.sha256(k.encode("utf-8")).hexdigest() for k in admin_keys
+    }
 
     class ServeHandler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -702,20 +710,20 @@ def make_handler(
             return urlparse(origin).hostname not in _LOOPBACK_HOSTNAMES
 
         def _admin_authorized(self) -> bool:
-            if admin_digest is None:
+            if not admin_digests:
                 return False
             authorization = self.headers.get("Authorization")
             if not authorization or not authorization.lower().startswith("bearer "):
                 return False
             token = authorization.split(None, 1)[1].strip()
             digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
-            return hmac.compare_digest(digest, admin_digest)
+            return any(hmac.compare_digest(digest, d) for d in admin_digests)
 
         def _admin_gate(self) -> bool:
             """Handles /v1/admin/* requests; returns True if the request was routed."""
             if not self.path.startswith("/v1/admin/"):
                 return False
-            if admin_digest is None or auth is None:
+            if not admin_digests or auth is None:
                 self._send_json(404, {"detail": "not found"})
                 return True
             if not self._admin_authorized():
@@ -1227,7 +1235,7 @@ def serve(
     timeout_seconds: Optional[float] = 300,
     max_upload_bytes: int = _DEFAULT_MAX_UPLOAD_BYTES,
     job_runner: str = "process",
-    admin_key: Optional[str] = None,
+    admin_key: Optional[Any] = None,
     subscriptions: Optional[SubscriptionStore] = None,
     webhook_secret: Optional[str] = None,
     retain_seconds: Optional[float] = None,

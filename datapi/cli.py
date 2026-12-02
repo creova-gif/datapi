@@ -732,8 +732,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--admin-key",
         default=os.environ.get("DATAPI_ADMIN_KEY"),
         metavar="KEY",
-        help="Admin bearer token enabling /v1/admin/* tenant and API-key management "
-        "(or set DATAPI_ADMIN_KEY). Requires --tenants so issued keys persist.",
+        help="Admin bearer token(s) enabling /v1/admin/* tenant and API-key management "
+        "(or set DATAPI_ADMIN_KEY). Comma-separate multiple keys for zero-downtime "
+        "rotation. Requires --tenants so issued keys persist.",
     )
     serve_parser.set_defaults(func=cmd_serve)
 

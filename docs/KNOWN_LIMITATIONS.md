@@ -89,7 +89,8 @@ PRODUCT_ROADMAP.md.
   buffered fully in memory (bounded by `--max-upload-mb`), staged on local
   disk under `_uploads/` (no object storage, no content sniffing/AV
   scanning), and retained after the job. `--admin-key` is a single shared
-  bearer token (no rotation or expiry), and admin mutations
+  bearer token(s) — comma-separated keys allow rotation overlap but there
+  is no expiry or per-key identity in the audit log — and admin mutations
   rewrite the tenants JSON file in place — concurrent external edits can
   be lost. Admin and webhook requests are audit-logged to
   `<jobs-dir>/audit.log` (JSONL; `GET /v1/admin/audit` tails it) but the
