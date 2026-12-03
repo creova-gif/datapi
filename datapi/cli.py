@@ -37,6 +37,7 @@ from datapi.plugins import (
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project, generate_openapi_spec, generate_api_docs_html
 from datapi.contractcheck import load_records, validate_records, write_contract_artifacts
+from datapi.templates import apply_templates, get_template, list_templates
 from datapi.verify import verify_contract
 from datapi.diff import SchemaDiff, diff_files
 from datapi.patcher import generate_pr_markdown, patch_consumer_directory
@@ -198,6 +199,13 @@ def cmd_generate(args: argparse.Namespace) -> None:
             print("❌ Error: No resources could be derived from the OpenAPI spec.")
             sys.exit(1)
         print(f"   [1/3] Derived {len(schemas)} resources from OpenAPI spec '{spec_path}'.")
+        if getattr(args, "template", None):
+            try:
+                schemas = [apply_templates(s, args.template) for s in schemas]
+            except ValueError as exc:
+                print(f"❌ Error: {exc}")
+                sys.exit(1)
+            print(f"   [1/3] Applied contract templates: {', '.join(args.template)}.")
         plan = create_api_plan(
             schemas,
             intent=args.intent,
@@ -232,6 +240,13 @@ def cmd_generate(args: argparse.Namespace) -> None:
             )
         )
         print(f"   [1/3] Inferred {len(schemas)} resources from {source_kind} '{data_path}'.")
+        if getattr(args, "template", None):
+            try:
+                schemas = [apply_templates(s, args.template) for s in schemas]
+            except ValueError as exc:
+                print(f"❌ Error: {exc}")
+                sys.exit(1)
+            print(f"   [1/3] Applied contract templates: {', '.join(args.template)}.")
         plan = create_api_plan(
             schemas,
             intent=args.intent,
@@ -242,6 +257,13 @@ def cmd_generate(args: argparse.Namespace) -> None:
     else:
         schema = infer_from_file(data_path, resource_name=args.name)
         print(f"   [1/3] Inferred {len(schema.fields)} fields for resource '{schema.resource_name}'.")
+        if getattr(args, "template", None):
+            try:
+                schema = apply_templates(schema, args.template)
+            except ValueError as exc:
+                print(f"❌ Error: {exc}")
+                sys.exit(1)
+            print(f"   [1/3] Applied contract templates: {', '.join(args.template)}.")
         plan = create_api_plan(
             schema,
             intent=args.intent,
@@ -348,6 +370,34 @@ def cmd_contract_check(args: argparse.Namespace) -> None:
                 print(f"  ... and {len(violations) - 20} more")
             sys.exit(1)
         print(f"✅ {len(records)} record(s) conform to the contract.\n")
+
+
+def cmd_template(args: argparse.Namespace) -> None:
+    """List or inspect reusable contract templates."""
+    if args.action == "list":
+        print("\n📋 Datapi contract templates:\n")
+        for name in list_templates():
+            spec = get_template(name)
+            fields = ", ".join(f["name"] for f in spec["fields"])
+            print(f"  {name:<16} {spec['description']}")
+            print(f"  {'':<16} fields: {fields}\n")
+        print("Apply with: datapi generate --template <name> [--template <name>...]\n")
+        return
+    if not args.name:
+        print("❌ Error: 'datapi template show' requires a template name.")
+        sys.exit(1)
+    try:
+        spec = get_template(args.name)
+    except ValueError as exc:
+        print(f"❌ Error: {exc}")
+        sys.exit(1)
+    print(f"\n📋 Contract template '{args.name}': {spec['description']}\n")
+    print(f"{'Field':<20} {'Type':<22} {'Nullable':<9} Description")
+    print("-" * 80)
+    for f in spec["fields"]:
+        otype = f["openapi_type"] + (f":{f['openapi_format']}" if f.get("openapi_format") else "")
+        print(f"{f['name']:<20} {otype:<22} {str(f['nullable']):<9} {f.get('description', '')}")
+    print(f"\nConventions: {', '.join(spec['conventions'])}\n")
 
 
 def cmd_verify(args: argparse.Namespace) -> None:
@@ -645,6 +695,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     gen_parser.add_argument("--out", "-o", help="Output directory path")
     gen_parser.add_argument(
+        "--template",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="Apply a contract template's conventional fields (audit, soft-delete, money, optimistic-lock, external-ref, idempotent-create); repeatable. See 'datapi template list'.",
+    )
+    gen_parser.add_argument(
         "--plugin",
         action="append",
         default=[],
@@ -704,6 +761,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--name", "-n", help="Override resource name",
     )
     verify_parser.set_defaults(func=cmd_verify)
+
+    # Template (contract template catalog)
+    tpl_parser = subparsers.add_parser(
+        "template",
+        help="List or inspect reusable contract templates (audit, soft-delete, money, ...)",
+    )
+    tpl_parser.add_argument(
+        "action", choices=["list", "show"], help="list the catalog or show one template",
+    )
+    tpl_parser.add_argument("name", nargs="?", help="Template name (required for 'show')")
+    tpl_parser.set_defaults(func=cmd_template)
 
     # Patch (consumer code migration)
     patch_parser = subparsers.add_parser("patch", help="Auto-patch consumer codebases (.ts, .py) when schemas drift")
