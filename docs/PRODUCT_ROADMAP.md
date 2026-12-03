@@ -53,8 +53,11 @@ remediation while datapi owns contract/lifecycle intelligence.
   `consumer_file → field` + `consumer_repo → contract` edges in
   `registry.db`; `/v1/admin/intel/graph[/impact]` queries. Proactive
   subscription-level scans (edges without a drift event) remain.
-- [ ] Compatibility intelligence: recurring breaking-change patterns,
-  per-consumer failure rates, risk scoring over accumulated events.
+- [x] Compatibility intelligence (`datapi/intelligence.py`):
+  per-contract stability scores, per-field risk ranking (break counts ×
+  dependent consumer files), recurring change-type patterns;
+  `GET /v1/admin/intel/compatibility`. Deeper consumer failure-rate
+  tracking (needs runtime outcome signals) remains.
 - [ ] Integration test generation + executable SDK validation.
 - [ ] Contract templates and verified connector/integration specs.
 - [ ] SelfHeal API integration for runtime remediation (product boundary

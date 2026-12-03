@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Compatibility intelligence for `datapi serve`**: new stdlib
+  `datapi/intelligence.py` scores contracts and fields from the
+  accumulated registry + dependency graph — per-contract stability
+  (drift frequency, breaking rate, PR remediation, dependency edges),
+  per-field risk (break counts joined with dependent consumer files),
+  and global recurring-pattern summaries. Drift event summaries now
+  record per-field change detail to feed field-level scoring. Admin
+  read API: `GET /v1/admin/intel/compatibility[?contract=]`.
 - **Semantic dependency graph for `datapi serve`**: drift jobs now scan
   consumer sources for references to drifted schema fields (new stdlib
   `datapi/graph.py`) and record `consumer_file --depends_on--> field`
