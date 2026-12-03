@@ -48,7 +48,11 @@ from datapi.jobqueue import JobScheduler, ProcessJobRunner
 from datapi.metering import UsageMeter
 from datapi.multipart import MultipartError, parse_multipart
 from datapi.githubapp import GitHubAppClient, GitHubError
-from datapi.graph import DependencyGraph, extract_dependencies
+from datapi.graph import (
+    DependencyGraph,
+    extract_baseline_dependencies,
+    extract_dependencies,
+)
 from datapi.intelligence import CompatibilityIntel
 from datapi.registry import ContractRegistry
 from datapi.subscriptions import SubscriptionStore, schema_from_dict, schema_to_dict
@@ -740,6 +744,40 @@ def run_generation(
             registry.update(job_id, status="failed", error=str(exc))
 
 
+def _scan_subscription_graph(sub: Dict[str, Any], jobs_dir: Path) -> None:
+    """Best-effort baseline dependency scan for a subscription.
+
+    Scans ``consumer_dir`` sources for references to every baseline schema
+    field so the dependency graph knows a consumer's footprint before the
+    first drift event. Failures are swallowed — a bad path or schema must
+    never fail a subscription write.
+    """
+    try:
+        consumer_dir = sub.get("consumer_dir")
+        baseline = sub.get("baseline")
+        if not consumer_dir or not baseline:
+            return
+        baseline_path = Path(str(baseline))
+        if not baseline_path.is_file():
+            return
+        schema = schema_from_dict(
+            json.loads(baseline_path.read_text(encoding="utf-8"))
+        )
+        field_names = [f.name for f in getattr(schema, "fields", [])]
+        if not field_names:
+            return
+        edges = extract_baseline_dependencies(
+            Path(str(consumer_dir)),
+            str(sub["id"]),
+            field_names,
+            consumer_repo=sub.get("consumer_repo") or sub.get("repo"),
+        )
+        if edges:
+            DependencyGraph(jobs_dir / "registry.db").record_edges(edges)
+    except Exception:
+        pass
+
+
 def make_handler(
     jobs_dir: Path,
     registry: JobRegistry,
@@ -1019,7 +1057,9 @@ def make_handler(
                     if tenant_id is not None and tenant_id not in auth.tenants:
                         self._send_json(422, {"detail": f"unknown tenant '{tenant_id}'"})
                         return
-                    self._send_json(200, {"subscription": subscriptions.upsert(sub)})
+                    saved = subscriptions.upsert(sub)
+                    _scan_subscription_graph(saved, jobs_dir)
+                    self._send_json(200, {"subscription": saved})
                 elif method == "POST" and rest == "gc":
                     if artifact_ttl_seconds is None:
                         self._send_json(409, {"detail": "artifact retention not configured (--retain-days)"})

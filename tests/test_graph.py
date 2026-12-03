@@ -9,7 +9,11 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from datapi.diff import ChangeType, FieldChange, SchemaDiff, Severity
-from datapi.graph import DependencyGraph, extract_dependencies
+from datapi.graph import (
+    DependencyGraph,
+    extract_baseline_dependencies,
+    extract_dependencies,
+)
 from datapi.serve import JobRegistry, TenantAuth, make_handler, run_drift
 from datapi.infer import infer_from_file
 from datapi.subscriptions import schema_to_dict
@@ -77,6 +81,29 @@ class TestExtractDependencies(unittest.TestCase):
             ("client.py", "name"),
             {(e["src_label"], e["dst_label"]) for e in edges},
         )
+
+    def test_baseline_scan_covers_all_fields(self):
+        self._write("client.py", 'a = row["note"]\nb = row["id"]\n')
+        self._write("other.py", 'c = obj.title\n')
+        edges = extract_baseline_dependencies(
+            self.consumer, "sub-1", ["note", "id", "title"], consumer_repo="acme/api"
+        )
+        deps = {
+            (e["src_label"], e["dst_label"], e["evidence"].get("change_type"))
+            for e in edges
+            if e["edge_kind"] == "depends_on"
+        }
+        self.assertEqual(
+            deps,
+            {
+                ("client.py", "note", "BASELINE"),
+                ("client.py", "id", "BASELINE"),
+                ("other.py", "title", "BASELINE"),
+            },
+        )
+        consumes = [e for e in edges if e["edge_kind"] == "consumes"]
+        self.assertEqual(len(consumes), 1)
+        self.assertEqual(consumes[0]["src_label"], "acme/api")
 
     def test_no_candidates_or_missing_dir(self):
         self.assertEqual(extract_dependencies(self.consumer, "c", _diff()), [])

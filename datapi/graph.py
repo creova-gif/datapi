@@ -82,20 +82,13 @@ def _candidate_fields(diff: Any) -> List[Tuple[str, str]]:
     return out
 
 
-def extract_dependencies(
+def _scan(
     consumer_dir: Path,
     contract_name: str,
-    diff: Any,
-    consumer_repo: Optional[str] = None,
+    candidates: List[Tuple[str, str]],
+    consumer_repo: Optional[str],
 ) -> List[Dict[str, Any]]:
-    """Scans consumer sources for references to drifted schema fields.
-
-    Returns edge dicts: ``consumer_file --depends_on--> field`` for each
-    detected reference, plus one ``consumer_repo --consumes--> contract``
-    edge. File paths are repo-relative posix strings.
-    """
     consumer_dir = Path(consumer_dir)
-    candidates = _candidate_fields(diff)
     edges: List[Dict[str, Any]] = []
     if not candidates or not consumer_dir.is_dir():
         return edges
@@ -146,6 +139,37 @@ def extract_dependencies(
             }
         )
     return edges
+
+
+def extract_dependencies(
+    consumer_dir: Path,
+    contract_name: str,
+    diff: Any,
+    consumer_repo: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Scans consumer sources for references to drifted schema fields.
+
+    Returns edge dicts: ``consumer_file --depends_on--> field`` for each
+    detected reference, plus one ``consumer_repo --consumes--> contract``
+    edge. File paths are repo-relative posix strings.
+    """
+    return _scan(consumer_dir, contract_name, _candidate_fields(diff), consumer_repo)
+
+
+def extract_baseline_dependencies(
+    consumer_dir: Path,
+    contract_name: str,
+    field_names: List[str],
+    consumer_repo: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Scans consumer sources for references to every baseline field.
+
+    Used for proactive scans at subscription creation so the graph knows
+    a consumer's dependencies before the first drift event. Field edges
+    carry ``change_type: BASELINE`` evidence.
+    """
+    candidates = [(name, "BASELINE") for name in field_names if name]
+    return _scan(consumer_dir, contract_name, candidates, consumer_repo)
 
 
 class DependencyGraph:

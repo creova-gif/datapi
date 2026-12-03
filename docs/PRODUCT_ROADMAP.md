@@ -51,8 +51,10 @@ remediation while datapi owns contract/lifecycle intelligence.
 - [x] Semantic API dependency graph (`datapi/graph.py`): drift jobs scan
   consumer sources for drifted-field references and record
   `consumer_file → field` + `consumer_repo → contract` edges in
-  `registry.db`; `/v1/admin/intel/graph[/impact]` queries. Proactive
-  subscription-level scans (edges without a drift event) remain.
+  `registry.db`; `/v1/admin/intel/graph[/impact]` queries. Subscription
+  upserts with `consumer_dir` + `baseline` trigger a proactive baseline
+  scan (`extract_baseline_dependencies`) so edges exist before the
+  first drift event.
 - [x] Compatibility intelligence (`datapi/intelligence.py`):
   per-contract stability scores, per-field risk ranking (break counts ×
   dependent consumer files), recurring change-type patterns;
