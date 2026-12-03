@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Semantic dependency graph for `datapi serve`**: drift jobs now scan
+  consumer sources for references to drifted schema fields (new stdlib
+  `datapi/graph.py`) and record `consumer_file --depends_on--> field`
+  plus `consumer_repo --consumes--> contract` edges in the shared
+  `registry.db`. Admin read API: `GET /v1/admin/intel/graph?contract=&field=`
+  and the impact query `GET /v1/admin/intel/graph/impact?contract=&field=`
+  returns the consumer files that break when a field changes. Field
+  detection mirrors the access patterns `datapi.patcher` rewrites;
+  extraction is best-effort and capped (500 files / 512 KiB each).
 - **Contract intelligence registry for `datapi serve`**: drift jobs now
   accumulate API semantics in `<jobs-dir>/registry.db` (new stdlib
   `datapi/registry.py`) — every observed schema is stored as a
