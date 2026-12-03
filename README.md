@@ -272,6 +272,7 @@ usage: datapi [-h] {inspect,generate,diff,patch,studio,serve,deploy} ...
 | `datapi docs` | Emit a standalone static API reference (`docs/api-reference.html`) without a full project | `-d/--data <file\|dir>`, `-o/--out`, `-i/--intent`, `--open` |
 | `datapi diff` | Detect breaking vs. non-breaking schema drift and emit automated PR markdown | `-a/--old`, `-b/--new`, `-p/--pr <pr_body.md>` |
 | `datapi patch` | Dry-run (or `--apply`) AST/token migrations across consumer `.py`/`.ts`/`.tsx` files | `--consumer-dir`, `-a/--old`, `-b/--new` (or `-f/--diff`), `--apply` |
+| `datapi contract-check` | Emit JSON Schema + executable stdlib `test_contract.py` for a SchemaDef; optionally validate `.csv`/`.json` records against the contract | `-s/--schema`, `-d/--data`, `-o/--out` |
 | `datapi heal` | SelfHeal drift check: report + staged consumer patches; exit 2 on breaking drift for CI gating | `-a/--old`, `-b/--new`, `-r/--report`, `--consumer-dir`, `--apply` |
 | `datapi deploy` | Emit multi-cloud IaC bundles (`cloudrun`, `fly`, `aws`, or `all`) | `-t/--target`, `-o/--out`, `-d/--data`, `--auth [api-key]`, `--dry-run` |
 | `datapi studio` | Launch local interactive browser Studio (`127.0.0.1:3000` by default) | `-p/--port`, `--host`, `--no-open` |
