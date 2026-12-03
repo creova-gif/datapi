@@ -37,6 +37,7 @@ from datapi.plugins import (
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project, generate_openapi_spec, generate_api_docs_html
 from datapi.contractcheck import load_records, validate_records, write_contract_artifacts
+from datapi.benchmark import format_benchmark_summary, run_benchmark
 from datapi.handoff import build_remediation_handoff
 from datapi.templates import apply_templates, get_template, list_templates
 from datapi.verify import verify_contract, verify_typescript
@@ -436,6 +437,21 @@ def cmd_verify(args: argparse.Namespace) -> None:
     sys.exit(1)
 
 
+def cmd_benchmark(args: argparse.Namespace) -> None:
+    """M4 self-benchmark: synthetic-fixture metrics for the full pipeline."""
+    include_ts = not getattr(args, "no_ts", False)
+    print(f"\n📊 Datapi self-benchmark: {args.runs} run(s)/scenario"
+          + ("" if include_ts else " (typescript disabled)") + "...")
+    report = run_benchmark(runs=max(1, args.runs), include_ts=include_ts)
+    print()
+    print(format_benchmark_summary(report))
+    out = getattr(args, "out", None)
+    if out:
+        Path(out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(f"\n📄 Full report written to: '{out}'")
+    print()
+
+
 def cmd_heal(args: argparse.Namespace) -> None:
     """SelfHeal reliability check: detect drift, report it, optionally stage
     verified consumer patches. Human-gated by design — nothing is merged or
@@ -786,6 +802,24 @@ def build_parser() -> argparse.ArgumentParser:
         "--name", "-n", help="Override resource name",
     )
     verify_parser.set_defaults(func=cmd_verify)
+
+    # Benchmark (M4 self-benchmark harness)
+    bench_parser = subparsers.add_parser(
+        "benchmark",
+        help="Run the datapi self-benchmark: generation time, contract accuracy, SDK reliability, drift detection, consumer patching",
+    )
+    bench_parser.add_argument(
+        "--runs", type=int, default=3,
+        help="Timing repetitions per scenario (default: 3)",
+    )
+    bench_parser.add_argument(
+        "--out", "-o", help="Write the full JSON report to this path",
+    )
+    bench_parser.add_argument(
+        "--no-ts", action="store_true",
+        help="Skip TypeScript SDK validation (implied when node is absent)",
+    )
+    bench_parser.set_defaults(func=cmd_benchmark)
 
     # Template (contract template catalog)
     tpl_parser = subparsers.add_parser(
