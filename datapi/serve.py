@@ -37,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from datapi.infer import infer_from_file, infer_from_directory
 from datapi.planner import create_api_plan
@@ -48,6 +48,7 @@ from datapi.jobqueue import JobScheduler, ProcessJobRunner
 from datapi.metering import UsageMeter
 from datapi.multipart import MultipartError, parse_multipart
 from datapi.githubapp import GitHubAppClient, GitHubError
+from datapi.graph import DependencyGraph, extract_dependencies
 from datapi.registry import ContractRegistry
 from datapi.subscriptions import SubscriptionStore, schema_from_dict, schema_to_dict
 
@@ -576,7 +577,25 @@ def run_drift(
 
     consumer_dir = spec.get("consumer_dir")
     patch_count = 0
+    graph_edges_added = 0
+    contract_name = (
+        spec.get("subscription") or spec.get("name") or spec.get("repo") or "default"
+    )
     if consumer_dir:
+        # Semantic dependency graph: which consumer files reference the
+        # drifted fields. Scans original sources (consumer_dir is never
+        # mutated), best-effort.
+        try:
+            graph_edges = extract_dependencies(
+                Path(consumer_dir), contract_name, diff,
+                consumer_repo=spec.get("consumer_repo") or spec.get("repo"),
+            )
+            if graph_edges:
+                graph_edges_added = DependencyGraph(
+                    jobs_dir / "registry.db"
+                ).record_edges(graph_edges)
+        except Exception:
+            pass
         patches = patch_consumer_directory(consumer_dir, diff)
         patch_count = len(patches)
         patch_dir = out_dir / "patches"
@@ -617,9 +636,6 @@ def run_drift(
     # Contract intelligence: accumulate the observed schema version and the
     # drift outcome. Best-effort — registry failures never fail the job.
     try:
-        contract_name = (
-            spec.get("subscription") or spec.get("name") or spec.get("repo") or "default"
-        )
         intel = ContractRegistry(jobs_dir / "registry.db")
         intel.record_contract(
             contract_name, "schema", schema_to_dict(new_schema), source=spec.get("repo")
@@ -640,6 +656,7 @@ def run_drift(
                 "non_breaking": len(diff.non_breaking_changes),
                 "change_types": change_types,
                 "patches": patch_count,
+                "graph_edges": graph_edges_added,
                 "pull_request": report.get("pull_request"),
             },
             job_id=job_id,
@@ -1054,6 +1071,38 @@ def make_handler(
                                 pass
                     intel = ContractRegistry(jobs_dir / "registry.db")
                     self._send_json(200, {"events": intel.events(limit=limit)})
+                elif method == "GET" and rest == "intel/graph":
+                    query = parse_qs(urlparse(self.path).query)
+                    graph = DependencyGraph(jobs_dir / "registry.db")
+                    self._send_json(
+                        200,
+                        {
+                            "stats": graph.stats(),
+                            "edges": graph.edges(
+                                contract=(query.get("contract") or [None])[0],
+                                field=(query.get("field") or [None])[0],
+                                limit=int((query.get("limit") or ["500"])[0] or 500),
+                            ),
+                        },
+                    )
+                elif method == "GET" and rest == "intel/graph/impact":
+                    query = parse_qs(urlparse(self.path).query)
+                    contract = (query.get("contract") or [None])[0]
+                    field = (query.get("field") or [None])[0]
+                    if not contract or not field:
+                        self._send_json(
+                            422, {"detail": "contract and field query params are required"}
+                        )
+                        return
+                    graph = DependencyGraph(jobs_dir / "registry.db")
+                    self._send_json(
+                        200,
+                        {
+                            "contract": contract,
+                            "field": field,
+                            "dependents": graph.dependents_of_field(contract, field),
+                        },
+                    )
                 elif (
                     method == "GET"
                     and len(parts) == 4

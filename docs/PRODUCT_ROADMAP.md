@@ -48,8 +48,11 @@ remediation while datapi owns contract/lifecycle intelligence.
   record digest-deduplicated contract versions + outcome events
   (breaking-change types, patch counts, PR results) in
   `<jobs-dir>/registry.db`; `/v1/admin/intel/*` read API.
-- [ ] Semantic API dependency graph: consumer field → schema-field edges
-  derived from patch manifests and consumer scans.
+- [x] Semantic API dependency graph (`datapi/graph.py`): drift jobs scan
+  consumer sources for drifted-field references and record
+  `consumer_file → field` + `consumer_repo → contract` edges in
+  `registry.db`; `/v1/admin/intel/graph[/impact]` queries. Proactive
+  subscription-level scans (edges without a drift event) remain.
 - [ ] Compatibility intelligence: recurring breaking-change patterns,
   per-consumer failure rates, risk scoring over accumulated events.
 - [ ] Integration test generation + executable SDK validation.
