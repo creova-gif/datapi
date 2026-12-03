@@ -810,12 +810,14 @@ class TestServeWebhooks(unittest.TestCase):
         old_csv.write_text("id,name,note\n1,Widget,hello\n")
         baseline = root / "widgets_baseline.json"
         baseline.write_text(json.dumps(schema_to_dict(infer_from_file(old_csv))))
+        cls.baseline_path = baseline
         cls.new_csv = root / "widgets_new.csv"
         cls.new_csv.write_text("id,name\n1,Widget\n")  # 'note' removed -> BREAKING
 
         consumer = root / "consumer"
         consumer.mkdir()
         (consumer / "client.py").write_text('value = row["note"]\n')
+        cls.consumer_dir = consumer
 
         tenants_path = root / "tenants.json"
         tenants_path.write_text(
@@ -996,6 +998,38 @@ class TestServeWebhooks(unittest.TestCase):
         self.assertEqual(status, 200)
         status, _ = self._admin("DELETE", "/v1/admin/subscriptions/acme-billing")
         self.assertEqual(status, 404)
+
+    def test_admin_subscription_upsert_scans_graph(self):
+        # Creating a subscription with consumer_dir + baseline triggers a
+        # proactive dependency scan — the graph knows the blast radius
+        # before the first drift event.
+        status, body = self._admin(
+            "PUT",
+            "/v1/admin/subscriptions/scan-test",
+            {
+                "repo": "acme/scan-api",
+                "baseline": str(self.baseline_path),
+                "data": str(self.new_csv),
+                "consumer_dir": str(self.consumer_dir),
+                "consumer_repo": "acme/scan-api",
+            },
+        )
+        self.assertEqual(status, 200)
+        status, body = self._admin(
+            "GET", "/v1/admin/intel/graph/impact?contract=scan-test&field=note"
+        )
+        self.assertEqual(status, 200)
+        dependents = body["dependents"]
+        self.assertTrue(
+            any("client.py" in str(d) for d in dependents),
+            f"expected client.py dependent, got {dependents}",
+        )
+        # Non-source fields produce no edges.
+        status, body = self._admin(
+            "GET", "/v1/admin/intel/graph/impact?contract=scan-test&field=missing_field"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["dependents"], [])
 
     def test_admin_subscription_routes_require_admin_key(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)

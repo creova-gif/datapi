@@ -10,6 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Proactive dependency scans for `datapi serve`**: creating or updating
+  a subscription via `PUT /v1/admin/subscriptions/{id}` with
+  `consumer_dir` + `baseline` now scans consumer sources for references
+  to every baseline field (`extract_baseline_dependencies` in
+  `datapi/graph.py`, sharing the drift-scan core) and records
+  `consumer_file → field` edges (evidence `change_type: BASELINE`) plus
+  the `consumer_repo → contract` edge in `registry.db`. The dependency
+  graph and `/v1/admin/intel/graph/impact` blast-radius answers are
+  populated at watch-creation time, before the first drift event. The
+  scan is best-effort and never fails the subscription write.
 - **Compatibility intelligence for `datapi serve`**: new stdlib
   `datapi/intelligence.py` scores contracts and fields from the
   accumulated registry + dependency graph — per-contract stability
