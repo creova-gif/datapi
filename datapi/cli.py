@@ -37,6 +37,7 @@ from datapi.plugins import (
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project, generate_openapi_spec, generate_api_docs_html
 from datapi.contractcheck import load_records, validate_records, write_contract_artifacts
+from datapi.handoff import build_remediation_handoff
 from datapi.templates import apply_templates, get_template, list_templates
 from datapi.verify import verify_contract
 from datapi.diff import SchemaDiff, diff_files
@@ -440,6 +441,22 @@ def cmd_heal(args: argparse.Namespace) -> None:
 
     print(f"\n🩹 Datapi SelfHeal: checking '{old_path}' -> '{new_path}'...")
     diff = diff_files(old_path, new_path, resource_name=args.name)
+    patch_count = 0
+
+    def _emit_handoff() -> None:
+        handoff_path = getattr(args, "handoff", None)
+        if not handoff_path:
+            return
+        handoff = build_remediation_handoff(
+            diff,
+            contract_name=getattr(args, "name", None) or getattr(diff, "new_resource", None),
+            affected_files=None,
+            patch_count=patch_count,
+        )
+        Path(handoff_path).write_text(
+            json.dumps(handoff, indent=2) + "\n", encoding="utf-8"
+        )
+        print(f"🧭 Remediation handoff spec saved to: '{handoff_path}'")
 
     if args.report:
         report_path = Path(args.report)
@@ -447,6 +464,7 @@ def cmd_heal(args: argparse.Namespace) -> None:
         print(f"📝 Drift report saved to: '{report_path}'")
 
     if not diff.changes:
+        _emit_handoff()
         print("✅ Healthy: no schema drift detected. Contracts are identical.\n")
         return
 
@@ -466,6 +484,7 @@ def cmd_heal(args: argparse.Namespace) -> None:
             sys.exit(1)
         apply = getattr(args, "apply", False)
         patches = patch_consumer_directory(target_dir, diff, apply=apply)
+        patch_count = len(patches)
         if patches:
             for file_path, diff_content in patches.items():
                 print(f"--- {file_path} ---")
@@ -476,8 +495,10 @@ def cmd_heal(args: argparse.Namespace) -> None:
             print("✨ No consumer patches needed.")
 
     if diff.has_breaking_changes:
+        _emit_handoff()
         print("\n⚠️ Human review required: patch, regenerate, and redeploy before shipping.\n")
         sys.exit(2)
+    _emit_handoff()
     print()
 
 
@@ -828,6 +849,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--apply",
         action="store_true",
         help="Write staged consumer patches to disk (default: dry-run)",
+    )
+    heal_parser.add_argument(
+        "--handoff",
+        help="Write a machine-readable remediation handoff spec (SelfHeal boundary) to this path",
     )
     heal_parser.set_defaults(func=cmd_heal)
 

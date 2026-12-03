@@ -51,6 +51,7 @@ class TestHealBehavior(unittest.TestCase):
             report=kwargs.get("report"),
             consumer_dir=kwargs.get("consumer_dir"),
             apply=kwargs.get("apply", False),
+            handoff=kwargs.get("handoff"),
         )
         buf = io.StringIO()
         with redirect_stdout(buf):
@@ -125,6 +126,36 @@ class TestHealBehavior(unittest.TestCase):
             data = json.loads(report.read_text())
             self.assertEqual(data["changes"], [])
             self.assertFalse(data["has_breaking_changes"])
+
+    def test_handoff_written_on_breaking_drift(self):
+        with tempfile.TemporaryDirectory() as d:
+            v1 = _write(Path(d) / "v1.csv", "id,name\n1,Widget\n")
+            v2 = _write(Path(d) / "v2.csv", "id,price\n1,9.99\n")
+            consumer = Path(d) / "consumer"
+            consumer.mkdir()
+            _write(consumer / "client.py", 'name = row["name"]\n')
+            handoff = Path(d) / "handoff.json"
+            code, out = self._run(
+                v1, v2, consumer_dir=str(consumer), handoff=str(handoff)
+            )
+            self.assertEqual(code, 2)
+            self.assertIn("Remediation handoff", out)
+            spec = json.loads(handoff.read_text())
+            self.assertEqual(spec["kind"], "schema-drift-remediation")
+            self.assertTrue(spec["summary"]["has_breaking_changes"])
+            self.assertEqual(spec["consumers"]["patch_count"], 1)
+            self.assertIn("triage-breaking-changes", spec["remediation"]["recommended_actions"])
+
+    def test_handoff_written_when_healthy(self):
+        with tempfile.TemporaryDirectory() as d:
+            v1 = _write(Path(d) / "v1.csv", "id,name\n1,Widget\n")
+            v2 = _write(Path(d) / "v2.csv", "id,name\n1,Widget\n2,Gadget\n")
+            handoff = Path(d) / "handoff.json"
+            code, _ = self._run(v1, v2, handoff=str(handoff))
+            self.assertEqual(code, 0)
+            spec = json.loads(handoff.read_text())
+            self.assertEqual(spec["changes"], [])
+            self.assertEqual(spec["remediation"]["recommended_actions"], ["no-op"])
 
     def test_missing_consumer_dir_errors(self):
         with tempfile.TemporaryDirectory() as d:

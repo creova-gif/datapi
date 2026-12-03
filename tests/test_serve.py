@@ -941,6 +941,14 @@ class TestServeWebhooks(unittest.TestCase):
         self.assertIn("name", contract["properties"])
         self.assertNotIn("note", contract["properties"])  # drifted field gone
         self.assertTrue((out / "test_contract.py").exists())
+        # Remediation handoff spec for the SelfHeal boundary.
+        handoff = json.loads((out / "remediation_handoff.json").read_text())
+        self.assertEqual(handoff["kind"], "schema-drift-remediation")
+        self.assertEqual(handoff["contract"]["name"], "acme-widgets")
+        self.assertEqual(handoff["contract"]["repo"], "acme/widgets-api")
+        self.assertTrue(handoff["summary"]["has_breaking_changes"])
+        self.assertEqual(handoff["consumers"]["patch_count"], 1)
+        self.assertIn("client.py", handoff["consumers"]["affected_files"])
 
     def test_duplicate_sha_not_reprocessed(self):
         status, body = self._push(sha="dupsha0001")
