@@ -10,6 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **SelfHeal remediation handoff (`remediation_handoff.json`)**: new
+  stdlib `datapi/handoff.py` builds a normalized remediation spec
+  (`spec_version: 1.0`, kind `schema-drift-remediation`) from any
+  `SchemaDiff` — per-change field/type/severity/description, consumer
+  blast radius from the dependency graph, patch/PR outcomes,
+  recommended actions, and an explicit `boundary` block declaring
+  what datapi owns (detection, contracts, patch staging) vs delegates
+  (runtime remediation). Drift jobs (`datapi serve`) emit the spec as
+  a job artifact; `datapi heal --handoff PATH` emits it on the CLI
+  path on both healthy and breaking exits.
 - **Contract templates & connector specs**: new stdlib
   `datapi/templates.py` — a catalog of reusable field conventions
   (`audit`, `soft-delete`, `money`, `optimistic-lock`, `external-ref`,

@@ -81,8 +81,16 @@ remediation while datapi owns contract/lifecycle intelligence.
   declarative connector spec (auth scheme, pagination/error/idempotency
   conventions, per-resource field contracts, applied-template
   conventions) for consumers, SDK generators, and contract tests.
-- [ ] SelfHeal API integration for runtime remediation (product boundary
-  preserved: datapi detects/contracts, SelfHeal remediates at runtime).
+- [x] SelfHeal remediation handoff (product boundary preserved: datapi
+  detects/contracts, SelfHeal remediates at runtime). New stdlib
+  `datapi/handoff.py` builds a normalized `remediation_handoff.json`
+  spec (`spec_version: 1.0`, kind `schema-drift-remediation`) from any
+  `SchemaDiff`: per-change field/type/severity/description, consumer
+  blast radius from the dependency graph, patch + PR outcomes, and
+  recommended actions — plus an explicit `boundary` block declaring
+  what datapi owns vs delegates. Drift jobs (`datapi serve`) emit the
+  spec as a job artifact; `datapi heal --handoff PATH` emits it on the
+  CLI path (breaking drift included, exit code unchanged).
 - [ ] Competitive benchmark harness: integration time, contract accuracy,
   generated-code reliability, breaking-change detection, maintenance
   cost, API failure rates.

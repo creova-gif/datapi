@@ -48,6 +48,7 @@ from datapi.patcher import generate_pr_markdown, patch_consumer_directory
 from datapi.jobqueue import JobScheduler, ProcessJobRunner
 from datapi.metering import UsageMeter
 from datapi.multipart import MultipartError, parse_multipart
+from datapi.handoff import build_remediation_handoff
 from datapi.githubapp import GitHubAppClient, GitHubError
 from datapi.graph import (
     DependencyGraph,
@@ -593,6 +594,7 @@ def run_drift(
     consumer_dir = spec.get("consumer_dir")
     patch_count = 0
     graph_edges_added = 0
+    graph_edges: list = []
     contract_name = (
         spec.get("subscription") or spec.get("name") or spec.get("repo") or "default"
     )
@@ -642,6 +644,33 @@ def run_drift(
             (out_dir / "drift_report.json").write_text(
                 json.dumps(report, indent=2) + "\n", encoding="utf-8"
             )
+
+    # Remediation handoff for the SelfHeal boundary: normalized spec of
+    # what broke, which consumers are affected (from the dependency
+    # graph), and what datapi already did. Best-effort.
+    try:
+        affected = sorted(
+            {
+                e["src_label"]
+                for e in graph_edges
+                if e.get("edge_kind") == "depends_on"
+            }
+        )
+        handoff = build_remediation_handoff(
+            diff,
+            contract_name=str(contract_name),
+            repo=spec.get("repo"),
+            head_sha=spec.get("head_sha"),
+            affected_files=affected,
+            patch_count=patch_count,
+            pull_request=report.get("pull_request"),
+        )
+        (out_dir / "remediation_handoff.json").write_text(
+            json.dumps(handoff, indent=2) + "\n", encoding="utf-8"
+        )
+        files["remediation_handoff.json"] = True
+    except Exception:
+        pass
 
     if spec.get("update_baseline"):
         baseline_path.write_text(
