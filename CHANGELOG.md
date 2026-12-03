@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Self-benchmark harness (`datapi benchmark`)**: new stdlib
+  `datapi/benchmark.py` measures the full pipeline on synthetic
+  in-process fixtures — generation time (infer+plan+project emit),
+  contract accuracy, executable Python + TypeScript SDK pass rates,
+  breaking-change detection precision/recall/F1 and change-type
+  recall across scenario×mutation cases, and consumer-patch rate +
+  post-patch syntax validity. `--runs` repeats timing, `--out` writes
+  the JSON report, `--no-ts` skips the Node leg. Results are labeled
+  honest self-metrics, not competitive benchmarks.
 - **TypeScript SDK validation (`datapi verify`)**: `verify_typescript`
   in `datapi/verify.py` drives the generated `sdk/client.ts` through
   the same mock-server CRUD roundtrip as the Python SDK — a Node.js

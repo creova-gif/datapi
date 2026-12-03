@@ -97,9 +97,19 @@ remediation while datapi owns contract/lifecycle intelligence.
   what datapi owns vs delegates. Drift jobs (`datapi serve`) emit the
   spec as a job artifact; `datapi heal --handoff PATH` emits it on the
   CLI path (breaking drift included, exit code unchanged).
-- [ ] Competitive benchmark harness: integration time, contract accuracy,
-  generated-code reliability, breaking-change detection, maintenance
-  cost, API failure rates.
+- [~] Benchmark harness: `datapi/benchmark.py` + `datapi benchmark`
+  ships the self-benchmark — synthetic in-process fixtures measure
+  integration (infer+plan+emit) time, contract accuracy (zero
+  violations on clean data), generated-code reliability (executable
+  Python + TypeScript SDK roundtrip pass rates), breaking-change
+  detection precision/recall/F1 + change-type recall across 16
+  scenario×mutation cases, and consumer-patch rate + post-patch syntax
+  validity. JSON report via `--out`, TS auto-skips without Node.
+  Honest self-metrics for regression tracking — explicitly *not* a
+  competitive comparison. Remaining: running the same metrics against
+  real consumer repositories and competitor products for the
+  competitive numbers (maintenance cost, API failure rates need
+  production telemetry).
 
 ### Backlog
 _(M3 hosted platform is complete for single-node; remaining M3 items are
