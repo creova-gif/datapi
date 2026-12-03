@@ -48,6 +48,7 @@ from datapi.jobqueue import JobScheduler, ProcessJobRunner
 from datapi.metering import UsageMeter
 from datapi.multipart import MultipartError, parse_multipart
 from datapi.githubapp import GitHubAppClient, GitHubError
+from datapi.registry import ContractRegistry
 from datapi.subscriptions import SubscriptionStore, schema_from_dict, schema_to_dict
 
 _MOCK_MAX = 1000
@@ -574,8 +575,10 @@ def run_drift(
     files["pr_body.md"] = True
 
     consumer_dir = spec.get("consumer_dir")
+    patch_count = 0
     if consumer_dir:
         patches = patch_consumer_directory(consumer_dir, diff)
+        patch_count = len(patches)
         patch_dir = out_dir / "patches"
         manifest = []
         for src, unified in patches.items():
@@ -610,6 +613,39 @@ def run_drift(
         baseline_path.write_text(
             json.dumps(schema_to_dict(new_schema), indent=2) + "\n", encoding="utf-8"
         )
+
+    # Contract intelligence: accumulate the observed schema version and the
+    # drift outcome. Best-effort — registry failures never fail the job.
+    try:
+        contract_name = (
+            spec.get("subscription") or spec.get("name") or spec.get("repo") or "default"
+        )
+        intel = ContractRegistry(jobs_dir / "registry.db")
+        intel.record_contract(
+            contract_name, "schema", schema_to_dict(new_schema), source=spec.get("repo")
+        )
+        change_types: Dict[str, int] = {}
+        for change in diff.changes:
+            key = change.change_type.value if hasattr(change.change_type, "value") else str(change.change_type)
+            change_types[key] = change_types.get(key, 0) + 1
+        intel.record_event(
+            contract_name,
+            "drift",
+            {
+                "repo": spec.get("repo"),
+                "head_sha": spec.get("head_sha"),
+                "resource": diff.new_resource,
+                "has_breaking_changes": diff.has_breaking_changes,
+                "breaking": len(diff.breaking_changes),
+                "non_breaking": len(diff.non_breaking_changes),
+                "change_types": change_types,
+                "patches": patch_count,
+                "pull_request": report.get("pull_request"),
+            },
+            job_id=job_id,
+        )
+    except Exception:
+        pass
 
     return out_dir, files
 
@@ -1002,6 +1038,37 @@ def make_handler(
                 ):
                     revoked = auth.revoke_key(parts[1], parts[3])
                     self._send_json(200, {"tenant_id": parts[1], "revoked": revoked})
+                elif method == "GET" and rest == "intel/stats":
+                    intel = ContractRegistry(jobs_dir / "registry.db")
+                    self._send_json(200, {"stats": intel.stats()})
+                elif method == "GET" and rest == "intel/contracts":
+                    intel = ContractRegistry(jobs_dir / "registry.db")
+                    self._send_json(200, {"contracts": intel.list_contracts()})
+                elif method == "GET" and rest == "intel/events":
+                    limit = 100
+                    for pair in urlparse(self.path).query.split("&"):
+                        if pair.startswith("limit="):
+                            try:
+                                limit = int(pair[6:])
+                            except ValueError:
+                                pass
+                    intel = ContractRegistry(jobs_dir / "registry.db")
+                    self._send_json(200, {"events": intel.events(limit=limit)})
+                elif (
+                    method == "GET"
+                    and len(parts) == 4
+                    and parts[0] == "intel"
+                    and parts[1] == "contracts"
+                ):
+                    intel = ContractRegistry(jobs_dir / "registry.db")
+                    if parts[3] == "versions":
+                        self._send_json(
+                            200, {"versions": intel.contract_versions(parts[2])}
+                        )
+                    elif parts[3] == "events":
+                        self._send_json(200, {"events": intel.events(name=parts[2])})
+                    else:
+                        self._send_json(404, {"detail": "not found"})
                 else:
                     self._send_json(404, {"detail": "not found"})
             except KeyError as exc:
@@ -1062,6 +1129,7 @@ def make_handler(
                     continue
                 spec = {
                     "kind": "drift",
+                    "subscription": sub["id"],
                     "baseline": sub["baseline"],
                     "data": sub["data"],
                     "name": sub.get("name"),

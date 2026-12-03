@@ -10,6 +10,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Contract intelligence registry for `datapi serve`**: drift jobs now
+  accumulate API semantics in `<jobs-dir>/registry.db` (new stdlib
+  `datapi/registry.py`) — every observed schema is stored as a
+  digest-deduplicated contract version and every run appends an outcome
+  event (breaking-change counts by type, consumer patch count,
+  pull-request result). Read API under the admin key:
+  `GET /v1/admin/intel/stats`, `GET /v1/admin/intel/contracts`,
+  `GET /v1/admin/intel/events?limit=`, and
+  `GET /v1/admin/intel/contracts/{name}/{versions,events}`. Recording is
+  best-effort and never fails a job. First slice of the M4
+  intelligence-layer roadmap.
 - **TLS for `datapi serve`**: `--tls-cert`/`--tls-key` (PEM pair, both or
   neither) wrap the listening socket via stdlib `ssl` — `https://` URL
   printed on startup. A reverse proxy is still recommended for real

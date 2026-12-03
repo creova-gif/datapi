@@ -37,8 +37,32 @@ decision recorded in `docs/designs/apigen-schema-to-api-wedge.md`.
 - [~] Metering/entitlements + managed data-plane runtime: scaffold metering shipped on `serve`; billing integration and managed data-plane deploys remain.
 - [ ] EdgeGate authorization + SmallCloud deployment integrations (evaluation in COMMERCIALIZATION.md).
 
+### M4 — Intelligence & integration moat (in progress)
+North star: DataPI becomes an API-intelligence and lifecycle platform —
+the moat is accumulated API semantics and verified compatibility
+intelligence, not endpoint generation. datapi and selfheal-api are
+sibling products of the same venture; SelfHeal provides runtime
+remediation while datapi owns contract/lifecycle intelligence.
+
+- [x] Contract intelligence registry (`datapi/registry.py`): drift jobs
+  record digest-deduplicated contract versions + outcome events
+  (breaking-change types, patch counts, PR results) in
+  `<jobs-dir>/registry.db`; `/v1/admin/intel/*` read API.
+- [ ] Semantic API dependency graph: consumer field → schema-field edges
+  derived from patch manifests and consumer scans.
+- [ ] Compatibility intelligence: recurring breaking-change patterns,
+  per-consumer failure rates, risk scoring over accumulated events.
+- [ ] Integration test generation + executable SDK validation.
+- [ ] Contract templates and verified connector/integration specs.
+- [ ] SelfHeal API integration for runtime remediation (product boundary
+  preserved: datapi detects/contracts, SelfHeal remediates at runtime).
+- [ ] Competitive benchmark harness: integration time, contract accuracy,
+  generated-code reliability, breaking-change detection, maintenance
+  cost, API failure rates.
+
 ### Backlog
-_(M3 hosted platform is the remaining surface.)_
+_(M3 hosted platform is complete for single-node; remaining M3 items are
+external integrations — GitHub App registration, cloud credentials.)_
 
 ## Strategy rules
 - Zero-dependency core stays locked (ADR-0001); extras stay optional.
