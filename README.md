@@ -273,7 +273,7 @@ usage: datapi [-h] {inspect,generate,diff,patch,studio,serve,deploy} ...
 | `datapi diff` | Detect breaking vs. non-breaking schema drift and emit automated PR markdown | `-a/--old`, `-b/--new`, `-p/--pr <pr_body.md>` |
 | `datapi patch` | Dry-run (or `--apply`) AST/token migrations across consumer `.py`/`.ts`/`.tsx` files | `--consumer-dir`, `-a/--old`, `-b/--new` (or `-f/--diff`), `--apply` |
 | `datapi contract-check` | Emit JSON Schema + executable stdlib `test_contract.py` for a SchemaDef; optionally validate `.csv`/`.json` records against the contract | `-s/--schema`, `-d/--data`, `-o/--out` |
-| `datapi verify` | Executable SDK validation: generated Python SDK runs a CRUD roundtrip against a local contract mock; record conformance checked throughout | `-d/--data`, `-n/--name` |
+| `datapi verify` | Executable SDK validation: generated Python + TypeScript SDKs run a CRUD roundtrip against a local contract mock (TS via Node.js, auto-skips without it); record conformance checked throughout | `-d/--data`, `-n/--name` |
 | `datapi template` | Browse reusable contract templates (`audit`, `soft-delete`, `money`, `optimistic-lock`, `external-ref`, `idempotent-create`) | `list`, `show <name>` |
 | `datapi heal` | SelfHeal drift check: report + staged consumer patches; exit 2 on breaking drift for CI gating; `--handoff` emits `remediation_handoff.json` | `-a/--old`, `-b/--new`, `-r/--report`, `--consumer-dir`, `--apply`, `--handoff` |
 | `datapi deploy` | Emit multi-cloud IaC bundles (`cloudrun`, `fly`, `aws`, or `all`) | `-t/--target`, `-o/--out`, `-d/--data`, `--auth [api-key]`, `--dry-run` |

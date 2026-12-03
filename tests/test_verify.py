@@ -1,9 +1,18 @@
 """Tests for datapi.verify: mock contract server + generated SDK roundtrip."""
 
 import unittest
+from unittest import mock
 
 from datapi.infer import infer_schema_from_records
-from datapi.verify import _MockServer, _pk_field, verify_contract
+from datapi.sdk_generator import generate_typescript_sdk
+from datapi.planner import create_api_plan
+from datapi.verify import (
+    _MockServer,
+    _node_available,
+    _pk_field,
+    verify_contract,
+    verify_typescript,
+)
 
 
 def _schema_and_records():
@@ -70,6 +79,58 @@ class TestVerifyContract(unittest.TestCase):
         self.assertIn("sdk_health", names)
         self.assertIn("sdk_list", names)
         self.assertNotIn("sdk_get", names)
+
+
+class TestVerifyTypeScript(unittest.TestCase):
+    def test_ts_sdk_has_no_self_referential_alias(self):
+        # Regression: the generator used to emit `export const XClient =
+        # XClient;` for the primary resource — a SyntaxError in Node.
+        schema, _ = _schema_and_records()
+        source = generate_typescript_sdk(create_api_plan(schema))
+        class_name = f"{schema.resource_name.capitalize()}Client"
+        self.assertNotIn(f"export const {class_name} = {class_name};", source)
+
+    def test_skips_cleanly_without_node(self):
+        schema, records = _schema_and_records()
+        with mock.patch("datapi.verify._node_available", return_value=False):
+            result = verify_typescript(schema, records)
+        self.assertTrue(result["skipped"])
+        self.assertEqual(result["checks"], [])
+        self.assertTrue(result["ok"])
+
+    @unittest.skipUnless(_node_available(), "node not on PATH")
+    def test_full_roundtrip_passes(self):
+        schema, records = _schema_and_records()
+        result = verify_typescript(schema, records)
+        self.assertTrue(result["ok"], result["checks"])
+        names = {c["name"] for c in result["checks"]}
+        self.assertTrue(
+            {
+                "ts_health",
+                "ts_list",
+                "ts_get",
+                "ts_update",
+                "ts_create",
+                "ts_create_contract",
+                "ts_delete",
+            }
+            <= names
+        )
+        self.assertIsNone(result["sdk_error"])
+
+    @unittest.skipUnless(_node_available(), "node not on PATH")
+    def test_missing_pk_skips_id_checks(self):
+        records = [{"name": "Widget", "note": "hi"}]
+        schema = infer_schema_from_records(records, resource_name="widget")
+        schema.primary_key = None
+        for f in schema.fields:
+            f.is_primary_key = False
+        result = verify_typescript(schema, records)
+        names = {c["name"] for c in result["checks"]}
+        self.assertIn("ts_list", names)
+        self.assertIn("ts_create", names)
+        self.assertNotIn("ts_get", names)
+        self.assertNotIn("ts_update", names)
 
 
 class TestMockServer(unittest.TestCase):

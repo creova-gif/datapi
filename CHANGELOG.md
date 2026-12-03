@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **TypeScript SDK validation (`datapi verify`)**: `verify_typescript`
+  in `datapi/verify.py` drives the generated `sdk/client.ts` through
+  the same mock-server CRUD roundtrip as the Python SDK — a Node.js
+  driver script (native TS type-stripping, Node >= 22.6) exercises
+  health/list/get/sentinel-PATCH/create+contract-check/delete.
+  Auto-skips cleanly when `node` is not on PATH. Executable validation
+  caught and fixed a real generator bug: the TS SDK emitted a
+  self-referential `export const XClient = XClient;` alias that made
+  every generated client a SyntaxError under Node.
 - **SelfHeal remediation handoff (`remediation_handoff.json`)**: new
   stdlib `datapi/handoff.py` builds a normalized remediation spec
   (`spec_version: 1.0`, kind `schema-drift-remediation`) from any

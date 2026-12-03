@@ -11,9 +11,14 @@ and the contract agree end-to-end without needing FastAPI/uvicorn.
 
 import copy
 import json
+import os
+import shutil
+import subprocess
+import tempfile
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
@@ -21,6 +26,7 @@ from datapi.contractcheck import validate_records
 from datapi.infer import SchemaDef
 from datapi.planner import create_api_plan
 from datapi.python_sdk_generator import generate_python_sdk
+from datapi.sdk_generator import generate_typescript_sdk
 
 _MAX_RECORDS = 200
 
@@ -299,4 +305,193 @@ def verify_contract(
         "violations": len(violations),
         "records": len(records),
         "sdk_error": sdk_error,
+    }
+
+
+_TS_DRIVER_TEMPLATE = """import {{{client_name}}} from "./client.ts";
+
+const baseUrl = process.env.DATAPI_BASE_URL!;
+const pk = {pk_json};
+const patchField = {patch_field_json};
+const sentinel = {sentinel_json};
+const firstId = {first_id_json};
+const createdPayload = {created_payload_json};
+
+const out: Record<string, any> = {{}};
+const client = new {client_name}({{ baseUrl, maxRetries: 0, timeoutMs: 5000 }});
+try {{
+  const health = await client.health();
+  out.healthOk = health?.status === "ok";
+
+  const listing = await client.list({{ limit: 500 }});
+  out.listCount = Array.isArray(listing?.items) ? listing.items.length : -1;
+
+  if (firstId !== null) {{
+    const got = await client.get(firstId);
+    out.getOk = got != null;
+    if (patchField !== null) {{
+      const updated = await client.update(firstId, {{ [patchField]: sentinel }});
+      out.updateOk = updated?.[patchField] === sentinel;
+    }}
+  }}
+
+  const created = await client.create(createdPayload);
+  out.created = created ?? null;
+  if (created && pk !== null && created[pk] != null) {{
+    await client.delete(created[pk]);
+    out.deleteOk = true;
+  }}
+}} catch (err: any) {{
+  out.error = String(err?.message || err);
+}}
+console.log("DATAPI_RESULT:" + JSON.stringify(out));
+"""
+
+
+def _node_available() -> bool:
+    return shutil.which("node") is not None
+
+
+def verify_typescript(
+    schema: SchemaDef, records: List[Dict[str, Any]]
+) -> Dict[str, Any]:
+    """Drives the generated TypeScript SDK through the same mock-server
+    CRUD roundtrip as :func:`verify_contract`, via a Node.js driver.
+
+    Requires a ``node`` binary (Node >= 22.6 strips TS types natively);
+    returns ``{"skipped": True, ...}`` when unavailable so callers can
+    degrade gracefully.
+    """
+    checks: List[Dict[str, Any]] = []
+
+    def record(name: str, ok: bool, detail: str = "") -> None:
+        checks.append({"name": name, "ok": bool(ok), "detail": detail})
+
+    if not _node_available():
+        return {
+            "ok": True,
+            "skipped": True,
+            "reason": "node not found on PATH",
+            "checks": checks,
+        }
+
+    ts_error: Optional[str] = None
+    try:
+        plan = create_api_plan(schema)
+        client_source = generate_typescript_sdk(plan)
+        client_name = f"{schema.resource_name.capitalize()}Client"
+
+        pk = _pk_field(schema)
+        first_id: Any = None
+        patch_field: Optional[str] = None
+        sentinel: Any = None
+        created_payload: Dict[str, Any] = {}
+        if records:
+            first = records[0]
+            if pk and first.get(pk) is not None:
+                first_id = first.get(pk)
+                patch_field = next(
+                    (f.name for f in schema.fields if f.name != pk), None
+                )
+                if patch_field is not None:
+                    patch_spec = next(
+                        f for f in schema.fields if f.name == patch_field
+                    )
+                    if patch_spec.python_type == "int":
+                        sentinel = -999983
+                    elif patch_spec.python_type == "float":
+                        sentinel = -999983.5
+                    elif patch_spec.python_type == "bool":
+                        sentinel = not bool(first.get(patch_field, False))
+                    else:
+                        sentinel = "__datapi_verify__"
+            created_payload = {
+                f.name: first.get(f.name)
+                for f in schema.fields
+                if f.name != pk
+            }
+
+        driver = _TS_DRIVER_TEMPLATE.format(
+            client_name=client_name,
+            pk_json=json.dumps(pk),
+            patch_field_json=json.dumps(patch_field),
+            sentinel_json=json.dumps(sentinel),
+            first_id_json=json.dumps(first_id),
+            created_payload_json=json.dumps(created_payload),
+        )
+
+        with tempfile.TemporaryDirectory(prefix="datapi-ts-verify-") as td:
+            tdp = Path(td)
+            (tdp / "client.ts").write_text(client_source, encoding="utf-8")
+            (tdp / "driver.ts").write_text(driver, encoding="utf-8")
+            (tdp / "package.json").write_text(
+                json.dumps({"type": "module"}), encoding="utf-8"
+            )
+            with _MockServer(schema, records) as server:
+                proc = subprocess.run(
+                    ["node", "driver.ts"],
+                    cwd=td,
+                    env={**os.environ, "DATAPI_BASE_URL": server.url},
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+            marker = "DATAPI_RESULT:"
+            line = next(
+                (ln for ln in proc.stdout.splitlines() if ln.startswith(marker)),
+                None,
+            )
+            if proc.returncode != 0 or line is None:
+                ts_error = (proc.stderr or proc.stdout or "no result").strip()[:500]
+                record("ts_roundtrip", False, ts_error or "driver produced no result")
+                return {
+                    "ok": False,
+                    "checks": checks,
+                    "sdk_error": ts_error,
+                }
+            out = json.loads(line[len(marker):])
+    except Exception as exc:
+        ts_error = f"{type(exc).__name__}: {exc}"
+        record("ts_roundtrip", False, ts_error)
+        return {"ok": False, "checks": checks, "sdk_error": ts_error}
+
+    if out.get("error"):
+        record("ts_roundtrip", False, str(out["error"]))
+        return {"ok": False, "checks": checks, "sdk_error": str(out["error"])}
+
+    record("ts_health", out.get("healthOk") is True)
+    expected = min(len(records), 500)
+    record(
+        "ts_list",
+        out.get("listCount") == expected,
+        f"{out.get('listCount')} item(s) returned",
+    )
+    if first_id is not None:
+        record("ts_get", out.get("getOk") is True, f"GET id={first_id}")
+        if patch_field is not None:
+            record(
+                "ts_update",
+                out.get("updateOk") is True,
+                f"PATCH {patch_field}",
+            )
+    if records:
+        created = out.get("created")
+        created_ok = isinstance(created, dict) and (
+            pk is None or created.get(pk) is not None
+        )
+        record("ts_create", created_ok, f"POST /{schema.plural_name}")
+        if created_ok:
+            new_violations = validate_records(schema, [created])
+            record(
+                "ts_create_contract",
+                not new_violations,
+                f"{len(new_violations)} violation(s) in created record",
+            )
+            if pk is not None and created.get(pk) is not None and out.get("deleteOk"):
+                record("ts_delete", True, f"DELETE {created[pk]}")
+
+    return {
+        "ok": all(c["ok"] for c in checks),
+        "checks": checks,
+        "sdk_error": ts_error,
     }
