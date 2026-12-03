@@ -10,6 +10,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Executable SDK validation (`datapi verify`)**: new stdlib
+  `datapi/verify.py` stands up a local mock server implementing the
+  generated REST contract (list/get/create/update/delete over
+  in-memory records, `q`/pagination/`/healthz`), compiles the generated
+  **Python SDK** from `generate_python_sdk`, and drives a real CRUD
+  roundtrip — health check, list, get-by-id, sentinel-value PATCH,
+  create (with created-record contract validation), delete. Record
+  conformance is checked via `contractcheck.validate_records`;
+  schemas without a primary key degrade gracefully (id-based checks
+  skipped, create still verified). `datapi verify -d data.csv|.json|
+  .sqlite` prints per-check results and exits non-zero on failure.
 - **Executable contract artifacts (`datapi contract-check`)**: new
   stdlib `datapi/contractcheck.py` exports any `SchemaDef` as JSON
   Schema (draft 2020-12, `contract.schema.json`) and generates a
