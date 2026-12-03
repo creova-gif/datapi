@@ -49,6 +49,7 @@ from datapi.metering import UsageMeter
 from datapi.multipart import MultipartError, parse_multipart
 from datapi.githubapp import GitHubAppClient, GitHubError
 from datapi.graph import DependencyGraph, extract_dependencies
+from datapi.intelligence import CompatibilityIntel
 from datapi.registry import ContractRegistry
 from datapi.subscriptions import SubscriptionStore, schema_from_dict, schema_to_dict
 
@@ -655,6 +656,18 @@ def run_drift(
                 "breaking": len(diff.breaking_changes),
                 "non_breaking": len(diff.non_breaking_changes),
                 "change_types": change_types,
+                "fields": [
+                    {
+                        "name": c.field_name,
+                        "change_type": c.change_type.value
+                        if hasattr(c.change_type, "value")
+                        else str(c.change_type),
+                        "severity": c.severity.value
+                        if hasattr(c.severity, "value")
+                        else str(c.severity),
+                    }
+                    for c in diff.changes
+                ],
                 "patches": patch_count,
                 "graph_edges": graph_edges_added,
                 "pull_request": report.get("pull_request"),
@@ -1083,6 +1096,18 @@ def make_handler(
                                 field=(query.get("field") or [None])[0],
                                 limit=int((query.get("limit") or ["500"])[0] or 500),
                             ),
+                        },
+                    )
+                elif method == "GET" and rest == "intel/compatibility":
+                    query = parse_qs(urlparse(self.path).query)
+                    intel = CompatibilityIntel(jobs_dir / "registry.db")
+                    contract = (query.get("contract") or [None])[0]
+                    self._send_json(
+                        200,
+                        {
+                            "summary": intel.summary(),
+                            "contracts": intel.contract_scores(),
+                            "fields": intel.field_risk(contract=contract),
                         },
                     )
                 elif method == "GET" and rest == "intel/graph/impact":
