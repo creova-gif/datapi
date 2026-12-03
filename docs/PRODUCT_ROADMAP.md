@@ -64,8 +64,14 @@ remediation while datapi owns contract/lifecycle intelligence.
   `datapi/contractcheck.py` + `datapi contract-check` emit JSON Schema
   (draft 2020-12) and a self-contained stdlib `test_contract.py` per
   contract; drift jobs emit both artifacts; `--data` validates records
-  in-process. Remaining: running generated SDK clients against a live
-  deployment as executable validation.
+  in-process. `datapi/verify.py` + `datapi verify` complete the loop for
+  the Python SDK: a stdlib mock server implements the generated REST
+  contract and the **generated Python SDK client** (compiled from
+  `generate_python_sdk`) runs a real CRUD roundtrip — health, list,
+  get, sentinel PATCH, create + created-record contract validation,
+  delete — with record-level `validate_records` checks throughout.
+  Remaining: TypeScript SDK validation (needs a JS runtime) and
+  validation against a real deployed service rather than the mock.
 - [ ] Contract templates and verified connector/integration specs.
 - [ ] SelfHeal API integration for runtime remediation (product boundary
   preserved: datapi detects/contracts, SelfHeal remediates at runtime).

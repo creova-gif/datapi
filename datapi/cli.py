@@ -37,6 +37,7 @@ from datapi.plugins import (
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project, generate_openapi_spec, generate_api_docs_html
 from datapi.contractcheck import load_records, validate_records, write_contract_artifacts
+from datapi.verify import verify_contract
 from datapi.diff import SchemaDiff, diff_files
 from datapi.patcher import generate_pr_markdown, patch_consumer_directory
 from datapi.deployer import (
@@ -349,6 +350,37 @@ def cmd_contract_check(args: argparse.Namespace) -> None:
         print(f"✅ {len(records)} record(s) conform to the contract.\n")
 
 
+def cmd_verify(args: argparse.Namespace) -> None:
+    """Executable SDK validation: mock contract server + generated Python
+    SDK CRUD roundtrip, with record-level contract checks."""
+    data_path = Path(args.data)
+    if not data_path.exists():
+        print(f"❌ Error: data source not found: {data_path}")
+        sys.exit(1)
+    try:
+        schema = infer_from_file(data_path, resource_name=args.name)
+        if data_path.suffix.lower() in (".csv", ".json"):
+            records = load_records(data_path)
+        else:
+            records = schema.sample_records
+    except (OSError, ValueError) as exc:
+        print(f"❌ Error: {exc}")
+        sys.exit(1)
+
+    print(f"\n✅ Datapi Verify: '{data_path}' ({schema.resource_name}, {len(records)} record(s))...")
+    result = verify_contract(schema, records)
+    for check in result["checks"]:
+        icon = "✅" if check["ok"] else "❌"
+        detail = f" — {check['detail']}" if check["detail"] else ""
+        print(f"  {icon} {check['name']}{detail}")
+
+    if result["ok"]:
+        print("\n🎉 Contract + generated SDK verified end-to-end.\n")
+        return
+    print("\n🚨 Verification failed — see failed checks above.\n")
+    sys.exit(1)
+
+
 def cmd_heal(args: argparse.Namespace) -> None:
     """SelfHeal reliability check: detect drift, report it, optionally stage
     verified consumer patches. Human-gated by design — nothing is merged or
@@ -658,6 +690,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output directory for contract.schema.json and test_contract.py (default: .)",
     )
     cc_parser.set_defaults(func=cmd_contract_check)
+
+    # Verify (executable SDK validation against a contract mock)
+    verify_parser = subparsers.add_parser(
+        "verify",
+        help="Validate a dataset contract end-to-end: record conformance + generated Python SDK CRUD roundtrip against a local mock",
+    )
+    verify_parser.add_argument(
+        "--data", "-d", required=True,
+        help="Data source to verify (.csv, .json, .sqlite, .db)",
+    )
+    verify_parser.add_argument(
+        "--name", "-n", help="Override resource name",
+    )
+    verify_parser.set_defaults(func=cmd_verify)
 
     # Patch (consumer code migration)
     patch_parser = subparsers.add_parser("patch", help="Auto-patch consumer codebases (.ts, .py) when schemas drift")
