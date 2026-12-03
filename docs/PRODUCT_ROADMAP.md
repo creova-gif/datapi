@@ -72,7 +72,15 @@ remediation while datapi owns contract/lifecycle intelligence.
   delete — with record-level `validate_records` checks throughout.
   Remaining: TypeScript SDK validation (needs a JS runtime) and
   validation against a real deployed service rather than the mock.
-- [ ] Contract templates and verified connector/integration specs.
+- [x] Contract templates and connector specs: `datapi/templates.py`
+  ships a catalog of reusable field conventions (`audit`, `soft-delete`,
+  `money`, `optimistic-lock`, `external-ref`, `idempotent-create`)
+  applicable via `datapi generate --template` (repeatable, deduped,
+  original schema untouched) and discoverable via `datapi template
+  list|show`. Every generated project now emits `integration.json` — a
+  declarative connector spec (auth scheme, pagination/error/idempotency
+  conventions, per-resource field contracts, applied-template
+  conventions) for consumers, SDK generators, and contract tests.
 - [ ] SelfHeal API integration for runtime remediation (product boundary
   preserved: datapi detects/contracts, SelfHeal remediates at runtime).
 - [ ] Competitive benchmark harness: integration time, contract accuracy,

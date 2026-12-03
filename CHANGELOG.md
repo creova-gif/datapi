@@ -10,6 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Contract templates & connector specs**: new stdlib
+  `datapi/templates.py` — a catalog of reusable field conventions
+  (`audit`, `soft-delete`, `money`, `optimistic-lock`, `external-ref`,
+  `idempotent-create`) applied via repeatable `datapi generate
+  --template NAME` (merged into the inferred schema pre-plan,
+  deduplicated, original untouched). `datapi template list|show`
+  browses the catalog. Every generated project now also emits
+  `integration.json` — a declarative connector spec covering auth
+  scheme, pagination/error/idempotency conventions, per-resource field
+  contracts, and applied-template conventions.
 - **Executable SDK validation (`datapi verify`)**: new stdlib
   `datapi/verify.py` stands up a local mock server implementing the
   generated REST contract (list/get/create/update/delete over

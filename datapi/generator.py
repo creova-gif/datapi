@@ -15,6 +15,7 @@ from datapi.planner import APIPlan
 from datapi.infer import FieldDef, SchemaDef
 from datapi.sdk_generator import generate_typescript_sdk
 from datapi.python_sdk_generator import generate_python_sdk
+from datapi.templates import build_integration_spec
 
 
 def _is_decimal_field(field: FieldDef) -> bool:
@@ -2411,6 +2412,12 @@ console.log(response.items);
 
 ---
 
+## Integration Spec
+
+`integration.json` at the project root is a machine-readable connector spec: auth scheme, pagination/error/idempotency conventions, and per-resource field contracts — the document SDK generators and contract tests consume.
+
+---
+
 ## API Testing with Curl
 
 ### List records (with search & pagination)
@@ -2548,5 +2555,11 @@ def generate_project(plan: APIPlan, output_dir: Path) -> Dict[str, str]:
     with open(py_sdk_path, "w", encoding="utf-8") as f:
         f.write(py_sdk)
     generated_files["sdk/client.py"] = str(py_sdk_path)
+
+    # Connector spec: machine-readable integration contract for consumers.
+    spec_path = output_dir / "integration.json"
+    with open(spec_path, "w", encoding="utf-8") as f:
+        json.dump(build_integration_spec(plan), f, indent=2)
+    generated_files["integration.json"] = str(spec_path)
 
     return generated_files
