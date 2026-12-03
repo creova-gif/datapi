@@ -206,7 +206,15 @@ export interface {s_title}ListParams {{
 
     multi_methods_str = "\n\n".join(multi_methods)
     multi_accessors_str = "\n\n".join(multi_accessors)
-    client_aliases = "\n".join(f"export const {s.resource_name.capitalize()}Client = {res_title}Client;" for s in schemas)
+    class_name = f"{res_title}Client"
+    seen_aliases = {class_name}
+    alias_pairs = []
+    for s in schemas:
+        alias = f"{s.resource_name.capitalize()}Client"
+        if alias != class_name and alias not in seen_aliases:
+            seen_aliases.add(alias)
+            alias_pairs.append(f"export const {alias} = {res_title}Client;")
+    client_aliases = "\n".join(alias_pairs)
 
     return f"""/**
  * {title} - Typed Client SDK.

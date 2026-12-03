@@ -70,8 +70,14 @@ remediation while datapi owns contract/lifecycle intelligence.
   `generate_python_sdk`) runs a real CRUD roundtrip — health, list,
   get, sentinel PATCH, create + created-record contract validation,
   delete — with record-level `validate_records` checks throughout.
-  Remaining: TypeScript SDK validation (needs a JS runtime) and
-  validation against a real deployed service rather than the mock.
+  `verify_typescript` extends the same roundtrip to the generated
+  `sdk/client.ts`: a Node.js driver (native TS type-stripping, Node
+  >= 22.6) exercises health/list/get/sentinel-PATCH/create/delete
+  against the same mock; auto-skips when `node` is absent. This caught
+  and fixed a real generator bug — the TS SDK emitted a
+  self-referential `export const XClient = XClient;` alias that made
+  every generated client a SyntaxError. Remaining: validation against
+  a real deployed service rather than the mock.
 - [x] Contract templates and connector specs: `datapi/templates.py`
   ships a catalog of reusable field conventions (`audit`, `soft-delete`,
   `money`, `optimistic-lock`, `external-ref`, `idempotent-create`)

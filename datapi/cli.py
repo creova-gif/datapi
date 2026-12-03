@@ -39,7 +39,7 @@ from datapi.generator import generate_project, generate_openapi_spec, generate_a
 from datapi.contractcheck import load_records, validate_records, write_contract_artifacts
 from datapi.handoff import build_remediation_handoff
 from datapi.templates import apply_templates, get_template, list_templates
-from datapi.verify import verify_contract
+from datapi.verify import verify_contract, verify_typescript
 from datapi.diff import SchemaDiff, diff_files
 from datapi.patcher import generate_pr_markdown, patch_consumer_directory
 from datapi.deployer import (
@@ -419,14 +419,18 @@ def cmd_verify(args: argparse.Namespace) -> None:
         sys.exit(1)
 
     print(f"\n✅ Datapi Verify: '{data_path}' ({schema.resource_name}, {len(records)} record(s))...")
+    ts = verify_typescript(schema, records)
+    if ts.get("skipped"):
+        print(f"  ⏭️  TypeScript SDK — skipped ({ts.get('reason', 'unavailable')})")
     result = verify_contract(schema, records)
-    for check in result["checks"]:
+    for check in ts.get("checks", []) + result["checks"]:
         icon = "✅" if check["ok"] else "❌"
         detail = f" — {check['detail']}" if check["detail"] else ""
         print(f"  {icon} {check['name']}{detail}")
 
-    if result["ok"]:
-        print("\n🎉 Contract + generated SDK verified end-to-end.\n")
+    ok = result["ok"] and (ts.get("skipped") or ts["ok"])
+    if ok:
+        print("\n🎉 Contract + generated SDK(s) verified end-to-end.\n")
         return
     print("\n🚨 Verification failed — see failed checks above.\n")
     sys.exit(1)
