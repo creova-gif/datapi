@@ -42,6 +42,7 @@ from urllib.parse import parse_qs, urlparse
 from datapi.infer import infer_from_file, infer_from_directory
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project
+from datapi.contractcheck import write_contract_artifacts
 from datapi.diff import diff_schemas
 from datapi.patcher import generate_pr_markdown, patch_consumer_directory
 from datapi.jobqueue import JobScheduler, ProcessJobRunner
@@ -579,6 +580,15 @@ def run_drift(
         generate_pr_markdown(diff), encoding="utf-8"
     )
     files["pr_body.md"] = True
+
+    # Executable contract artifacts for the observed schema: a JSON
+    # Schema document plus a self-contained unittest module consumers
+    # can run against their own payloads. Best-effort.
+    try:
+        for name in write_contract_artifacts(new_schema, out_dir):
+            files[name] = True
+    except Exception:
+        pass
 
     consumer_dir = spec.get("consumer_dir")
     patch_count = 0

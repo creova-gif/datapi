@@ -6,6 +6,7 @@ consumer patch generation, and multi-cloud deployment bundling.
 
 import argparse
 import http.server
+import json
 import os
 import socketserver
 import sys
@@ -35,6 +36,7 @@ from datapi.plugins import (
 )
 from datapi.planner import create_api_plan
 from datapi.generator import generate_project, generate_openapi_spec, generate_api_docs_html
+from datapi.contractcheck import load_records, validate_records, write_contract_artifacts
 from datapi.diff import SchemaDiff, diff_files
 from datapi.patcher import generate_pr_markdown, patch_consumer_directory
 from datapi.deployer import (
@@ -44,7 +46,7 @@ from datapi.deployer import (
     generate_deployment_bundle,
 )
 from datapi.serve import TenantAuth, serve
-from datapi.subscriptions import SubscriptionStore
+from datapi.subscriptions import SubscriptionStore, schema_from_dict
 
 
 def _is_sqlite_source(raw_arg: str, resolved: Path) -> bool:
@@ -309,6 +311,42 @@ def cmd_diff(args: argparse.Namespace) -> None:
         pr_file = Path(args.pr)
         pr_file.write_text(pr_md, encoding="utf-8")
         print(f"📝 Generated Autonomous PR Markdown saved to: '{pr_file}'\n")
+
+
+def cmd_contract_check(args: argparse.Namespace) -> None:
+    """Emit executable contract artifacts (JSON Schema + unittest module)
+    for a baseline schema, and optionally validate data records against it."""
+    schema_path = Path(args.schema)
+    if not schema_path.is_file():
+        print(f"❌ Error: schema file not found: {schema_path}")
+        sys.exit(1)
+    try:
+        schema = schema_from_dict(json.loads(schema_path.read_text(encoding="utf-8")))
+    except Exception as exc:
+        print(f"❌ Error: could not load schema '{schema_path}': {exc}")
+        sys.exit(1)
+
+    out_dir = Path(args.out)
+    names = write_contract_artifacts(schema, out_dir)
+    print(f"📜 Contract artifacts written to '{out_dir}': {', '.join(names)}")
+    print("   Run the generated tests: python3 -m unittest discover -s . -p 'test_contract.py' -v")
+
+    if args.data:
+        try:
+            records = load_records(Path(args.data))
+        except (OSError, ValueError) as exc:
+            print(f"❌ Error: could not load data '{args.data}': {exc}")
+            sys.exit(1)
+        violations = validate_records(schema, records)
+        if violations:
+            print(f"\n🚨 {len(violations)} contract violation(s) in {len(records)} record(s):")
+            for v in violations[:20]:
+                print(f"  record {v['record']} field {v['field']!r}: {v['rule']} "
+                      f"(expected {v['expected']!r}, got {v['actual']!r})")
+            if len(violations) > 20:
+                print(f"  ... and {len(violations) - 20} more")
+            sys.exit(1)
+        print(f"✅ {len(records)} record(s) conform to the contract.\n")
 
 
 def cmd_heal(args: argparse.Namespace) -> None:
@@ -601,6 +639,25 @@ def build_parser() -> argparse.ArgumentParser:
     diff_parser.add_argument("--name", "-n", help="Override resource name")
     diff_parser.add_argument("--pr", "-p", help="Output file path to save automated GitHub PR markdown body")
     diff_parser.set_defaults(func=cmd_diff)
+
+    # Contract check (executable contract artifacts + record validation)
+    cc_parser = subparsers.add_parser(
+        "contract-check",
+        help="Emit JSON Schema + executable unittest contract artifacts; optionally validate data records",
+    )
+    cc_parser.add_argument(
+        "--schema", "-s", required=True,
+        help="Path to a SchemaDef JSON file (as produced by datapi inspect/serve baselines)",
+    )
+    cc_parser.add_argument(
+        "--data", "-d",
+        help="Optional .csv/.json data file whose records are validated against the contract",
+    )
+    cc_parser.add_argument(
+        "--out", "-o", default=".",
+        help="Output directory for contract.schema.json and test_contract.py (default: .)",
+    )
+    cc_parser.set_defaults(func=cmd_contract_check)
 
     # Patch (consumer code migration)
     patch_parser = subparsers.add_parser("patch", help="Auto-patch consumer codebases (.ts, .py) when schemas drift")

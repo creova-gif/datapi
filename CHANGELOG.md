@@ -10,6 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Executable contract artifacts (`datapi contract-check`)**: new
+  stdlib `datapi/contractcheck.py` exports any `SchemaDef` as JSON
+  Schema (draft 2020-12, `contract.schema.json`) and generates a
+  self-contained stdlib `unittest` module (`test_contract.py`) with
+  embedded sample records — runnable anywhere via
+  `python3 -m unittest` with zero dependencies. `--data file.csv|.json`
+  validates records against the contract in-process (required /
+  nullable / type / enum rules; CSV cells coerced to inferred types)
+  and exits non-zero on violations. Drift jobs now emit both artifacts
+  for the observed schema alongside `drift_report.json`.
 - **Proactive dependency scans for `datapi serve`**: creating or updating
   a subscription via `PUT /v1/admin/subscriptions/{id}` with
   `consumer_dir` + `baseline` now scans consumer sources for references

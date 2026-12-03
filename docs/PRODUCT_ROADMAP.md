@@ -60,7 +60,12 @@ remediation while datapi owns contract/lifecycle intelligence.
   dependent consumer files), recurring change-type patterns;
   `GET /v1/admin/intel/compatibility`. Deeper consumer failure-rate
   tracking (needs runtime outcome signals) remains.
-- [ ] Integration test generation + executable SDK validation.
+- [~] Integration test generation + executable SDK validation:
+  `datapi/contractcheck.py` + `datapi contract-check` emit JSON Schema
+  (draft 2020-12) and a self-contained stdlib `test_contract.py` per
+  contract; drift jobs emit both artifacts; `--data` validates records
+  in-process. Remaining: running generated SDK clients against a live
+  deployment as executable validation.
 - [ ] Contract templates and verified connector/integration specs.
 - [ ] SelfHeal API integration for runtime remediation (product boundary
   preserved: datapi detects/contracts, SelfHeal remediates at runtime).

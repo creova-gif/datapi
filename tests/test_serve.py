@@ -935,6 +935,12 @@ class TestServeWebhooks(unittest.TestCase):
         self.assertEqual(len(manifest), 1)
         patch = (out / "patches" / "client.py.patch").read_text()
         self.assertIn('.get("note", None)', patch)
+        # Executable contract artifacts emitted for the observed schema.
+        contract = json.loads((out / "contract.schema.json").read_text())
+        self.assertEqual(contract["type"], "object")
+        self.assertIn("name", contract["properties"])
+        self.assertNotIn("note", contract["properties"])  # drifted field gone
+        self.assertTrue((out / "test_contract.py").exists())
 
     def test_duplicate_sha_not_reprocessed(self):
         status, body = self._push(sha="dupsha0001")
