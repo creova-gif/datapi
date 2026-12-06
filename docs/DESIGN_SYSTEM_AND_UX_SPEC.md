@@ -106,19 +106,21 @@ The interface employs a **Master-Detail Split Architecture**:
 Engineered for deep-focus engineering environments:
 
 * **Surface Hierarchy:**
-  * Background Base: `#08090e` (Deep Obsidian)
-  * Surface Elevated: `#0f1118` (Elevation 1)
-  * Surface Card: `#151824` (Elevation 2)
-  * Surface Active: `#1c2132` (Elevation 3)
-  * Borders / Dividers: `rgba(255, 255, 255, 0.08)`
-* **Brand Accents:**
-  * Primary Violet: `#8b5cf6` (Brand 500), `#7c3aed` (Brand 600)
-  * Indigo Glow: `#6366f1`
+  * Canvas Base: `#0D0F12` (Deep Obsidian)
+  * Surface Elevated: `#16191E` (Elevation 1)
+  * Surface Card: `#1B1F26` (Elevation 2)
+  * Surface Active: `#20242C` (Elevation 3)
+  * Borders / Dividers: `#2A2F37`
+* **Brand Accents (amber system):**
+  * Primary Amber: `#F0A93B` (Signal 400, dark surfaces), `#E8930C` (Signal 500, light surfaces)
+  * Amber Ink / On-Accent: `#1A1206` text on amber fills; `#8A5A00` amber text on light
+  * Amber Wash: `#FBF1DE` tinted surfaces on light; `#2A2113` on dark
+  * Highlight Tint: `#F5B84C`
 * **Semantic States:**
-  * **Success:** Text `#34d399` (Emerald 400), Surface `rgba(52, 211, 153, 0.1)`, Border `rgba(52, 211, 153, 0.2)`
-  * **Warning:** Text `#fbbf24` (Amber 400), Surface `rgba(251, 191, 36, 0.1)`, Border `rgba(251, 191, 36, 0.2)`
-  * **Destructive/Error:** Text `#f87171` (Rose 400), Surface `rgba(248, 113, 113, 0.1)`, Border `rgba(248, 113, 113, 0.2)`
-  * **Info/Type:** Text `#60a5fa` (Blue 400), Surface `rgba(96, 165, 250, 0.1)`
+  * **Success:** Text `#3DDC97` (Mint), dark-ink `#1A1206` on fills
+  * **Warning:** Text `#E0A458`, `#B96F05` on light surfaces
+  * **Destructive/Error:** Text `#FF5C5C` / `#E5646E` (dark), `#C0392B` (light)
+  * **Info/Type:** Text `#B9C0C9` muted, `#7DD3FC` sky accent for PATCH/PUT method badges
 
 *Contrast Verification:* All text tokens on dark surfaces exceed **4.5:1** contrast ratio (WCAG AA) with large headings exceeding **7:1** (WCAG AAA).
 

@@ -78,7 +78,8 @@ class TestGeneratorProtocol(unittest.TestCase):
             self.assertIn("docs/api-reference.html", files)
             html = Path(files["docs/api-reference.html"]).read_text(encoding="utf-8")
 
-        self.assertIn("#0A0F1E", html)  # inkwell token
+        self.assertIn("#0D0F12", html)  # canvas token
+        self.assertIn("#F0A93B", html)  # signal amber token
         self.assertIn("/widgets", html)
         self.assertIn("GET", html)
         self.assertIn("X-API-Key", html)
