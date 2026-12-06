@@ -1917,21 +1917,21 @@ def test_hostile_query_and_body_inputs_do_not_crash():
 {create_contract}{auth_contract}'''
 
 def _badge_ink(bg: str) -> str:
-    """Return the higher-contrast ink color ('#060A15' or '#FFFFFF') for a badge background."""
+    """Return the higher-contrast ink color ('#1A1206' or '#FFFFFF') for a badge background."""
     try:
         r, g, b = (int(bg[i : i + 2], 16) / 255 for i in (1, 3, 5))
     except (ValueError, IndexError):
-        return "#060A15"
+        return "#1A1206"
 
     def _lin(c: float) -> float:
         return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
     lum = 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
-    ink_lum = 0.0031  # relative luminance of '#060A15'
+    ink_lum = 0.0065  # relative luminance of '#1A1206'
     paper_lum = 1.0
     cr_ink = (max(lum, ink_lum) + 0.05) / (min(lum, ink_lum) + 0.05)
     cr_paper = (max(lum, paper_lum) + 0.05) / (min(lum, paper_lum) + 0.05)
-    return "#060A15" if cr_ink >= cr_paper else "#FFFFFF"
+    return "#1A1206" if cr_ink >= cr_paper else "#FFFFFF"
 
 
 def generate_api_docs_html(plan: APIPlan, spec: Dict[str, Any]) -> str:
@@ -1950,9 +1950,9 @@ def generate_api_docs_html(plan: APIPlan, spec: Dict[str, Any]) -> str:
 
     method_colors = {
         "get": "#3DDC97",
-        "post": "#2348D8",
-        "patch": "#5F7CE6",
-        "put": "#5F7CE6",
+        "post": "#F0A93B",
+        "patch": "#7DD3FC",
+        "put": "#7DD3FC",
         "delete": "#FF5C5C",
     }
 
@@ -1971,7 +1971,7 @@ def generate_api_docs_html(plan: APIPlan, spec: Dict[str, Any]) -> str:
                 else ""
             )
             responses = ", ".join(sorted(op.get("responses", {}).keys()))
-            color = method_colors.get(m, "#93A0B8")
+            color = method_colors.get(m, "#9AA3AD")
             rows.append(
                 f"<div class='ep'>"
                 f"<span class='method' style='background:{color};color:{_badge_ink(color)}'>{esc(m.upper())}</span>"
@@ -2003,8 +2003,8 @@ def generate_api_docs_html(plan: APIPlan, spec: Dict[str, Any]) -> str:
 <title>{esc(plan.title)} — API Reference</title>
 <style>
   :root {{
-    --inkwell: #0A0F1E; --panel: #0E1528; --line: #1E2A45;
-    --signal: #2348D8; --mint: #3DDC97; --slate-light: #93A0B8; --text: #E9EDF5;
+    --inkwell: #0D0F12; --panel: #16191E; --line: #2A2F37;
+    --signal: #F0A93B; --mint: #3DDC97; --slate-light: #B9C0C9; --text: #E8EAED;
   }}
   body {{ background: var(--inkwell); color: var(--text); margin: 0;
         font-family: 'Instrument Sans', -apple-system, system-ui, sans-serif; }}
@@ -2018,7 +2018,7 @@ def generate_api_docs_html(plan: APIPlan, spec: Dict[str, Any]) -> str:
   .ep {{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px;
         background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
         padding: 12px 16px; margin-bottom: 8px; }}
-  .method {{ color: #060A15; font-weight: 700; font-size: 12px; border-radius: 4px;
+  .method {{ color: #1A1206; font-weight: 700; font-size: 12px; border-radius: 4px;
             padding: 2px 8px; min-width: 56px; text-align: center; }}
   .path {{ font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; font-size: 14px; }}
   .summary {{ color: var(--slate-light); font-size: 14px; flex-basis: 100%; }}

@@ -16,15 +16,16 @@ This document details the visual identity, design tokens, logo rules, and typogr
 
 ---
 
-## 2. The Mark: Three Signal Bars
+## 2. The Mark: API Brackets
 
-The logo mark is three vertical rounded bars — the data waveform:
-- **Structure Bars**: Two Cobalt (`#2348D8`) bars at `(96, 176, 72×168)` and `(220, 96, 72×320)`, `rx: 36px` — the tall center bar carries the load.
-- **Signal Bar**: One Pulse Mint (`#3DDC97`) bar at `(344, 216, 72×128)`, `rx: 36px` — the live signal riding the structure.
-- **Meaning**: Structure (cobalt) carrying live data (mint). The third bar is the one that moves.
+The logo mark is a pair of API brackets carrying three signal bars — the request/response boundary with live data flowing through it (`viewBox="0 0 56 40"`):
+- **Brackets**: Two chevron strokes `M14 7 L6 20 L14 33` and `M42 7 L50 20 L42 33` at `stroke-width: 4.5`, `stroke-linecap/join: round`.
+- **Signal Bars**: Three vertical bars between the brackets — `19,24 4×9`, `26,18 4×15`, `33,26 4×7`, all `rx: 1`. The center bar is the tallest; the right bar renders in a lighter tint (`#F5B84C`) as the "live" signal.
+- **On accent tiles** (favicon, app icon): brackets and bars render in On-Accent ink (`#1A1206`) on Amber (`#E8930C`), with the right bar in Paper (`#FFFFFF`).
+- **Meaning**: Brackets = the API boundary; bars = the payload. Brackets contain, bars transmit.
 
 ### Clearspace Rule
-Clearspace is **one bar width** on all sides. Nothing enters it — no type, no rules, no other marks.
+Clearspace is **one bracket height** on all sides. Nothing enters it — no type, no rules, no other marks.
 
 ---
 
@@ -32,18 +33,22 @@ Clearspace is **one bar width** on all sides. Nothing enters it — no type, no 
 
 | Token | Hex Value | Role / Usage |
 |---|---|---|
-| `--inkwell` | `#0A0F1E` | Primary deep surface, terminal background, icon tiles |
-| `--inkwell-deep`| `#060A15` | Canvas background, activity bar, editor gutter |
-| `--panel` | `#0E1528` | Window titlebar, panels, active tabs, dropdown menus |
-| `--panel-2` | `#111A30` | Hover states, elevated cards, interactive containers |
-| `--line` | `#1E2A45` | Structural borders, splitters, dividers |
-| `--signal` | `#2348D8` | Primary brand accent (cobalt), primary CTA, active tab indicator |
-| `--signal-soft`| `#5F7CE6` | Links, secondary accents, hover highlights |
+| `--canvas` | `#0D0F12` | Deepest surface, gutter, terminal background |
+| `--inkwell` | `#16191E` | Primary dark surface, icon tiles |
+| `--panel` | `#1B1F26` | Window titlebar, panels, active tabs, dropdown menus |
+| `--panel-2` | `#20242C` | Hover states, elevated cards, interactive containers |
+| `--line` | `#2A2F37` | Structural borders, splitters, dividers |
+| `--signal` | `#F0A93B` | Primary brand accent on dark surfaces (amber-dark), primary CTA, active indicator |
+| `--signal-ink`| `#1A1206` | Text/icons on amber fills (on-accent) |
+| `--signal-soft`| `#F5B84C` | Lighter amber tint — "live" bar, highlights |
+| `--accent` | `#E8930C` | Brand amber on light surfaces |
+| `--accent-ink`| `#8A5A00` | Amber text/links on light surfaces (contrast-safe) |
+| `--accent-subtle`| `#FBF1DE` | Amber wash backgrounds on light surfaces |
 | `--mint` | `#3DDC97` | Live agent status, success states, data nodes, 200 OK |
-| `--paper` | `#F5F7FA` | Inverted surfaces, contrast documentation |
-| `--slate` | `#5A6478` | Muted labels, line numbers, inactive controls |
-| `--slate-light`| `#93A0B8` | Secondary body text, timestamps, breadcrumb paths |
-| `--text` | `#E9EDF5` | High-contrast body text, headings, code editor text |
+| `--paper` | `#F5F6F7` | Light canvas ground |
+| `--slate` | `#7A828D` | Muted labels, line numbers, inactive controls |
+| `--slate-light`| `#B9C0C9` | Secondary body text, timestamps, breadcrumb paths |
+| `--text` | `#E8EAED` | High-contrast body text, headings, code editor text |
 | `--danger` | `#FF5C5C` | Error toasts, breaking schema diff badges, 500 status |
 
 ---
@@ -58,7 +63,7 @@ Clearspace is **one bar width** on all sides. Nothing enters it — no type, no 
 
 ## 5. Asset Files
 
-- `datapi/studio/assets/datapi-mark.svg` — The three-bar mark
+- `datapi/studio/assets/datapi-mark.svg` — The API-brackets mark
 - `datapi/studio/assets/datapi-logo.svg` — Horizontal lockup with wordmark
 - `datapi/studio/assets/datapi-favicon.svg` — Browser favicon
 - `datapi/studio/assets/datapi-app-icon.svg` — 512x512 rounded tile icon
