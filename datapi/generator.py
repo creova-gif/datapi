@@ -901,11 +901,18 @@ def generate_openapi_spec(plan: APIPlan) -> Dict[str, Any]:
 
 
 def _fk_references(schema: SchemaDef, plan: APIPlan) -> List[Tuple[Any, SchemaDef]]:
-    """Foreign keys of `schema` whose target resource is part of this plan."""
+    """Foreign keys of `schema` whose target resource is part of this plan.
+
+    One reference per column: introspected (declared) keys come before name-based guesses, so the first wins.
+    """
     refs = []
+    seen = set()
     for fk in getattr(schema, "foreign_keys", []) or []:
+        if fk.field_name in seen:
+            continue
         parent = next((p for p in plan.all_schemas if p.resource_name == fk.target_resource), None)
         if parent is not None:
+            seen.add(fk.field_name)
             refs.append((fk, parent))
     return refs
 

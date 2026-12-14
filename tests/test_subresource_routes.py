@@ -14,7 +14,12 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from datapi.generator import generate_project
-from datapi.infer import infer_from_directory
+from datapi.infer import (
+    ForeignKeyDef,
+    infer_from_directory,
+    infer_multi_table_relationships,
+    infer_schema_from_records,
+)
 from datapi.planner import create_api_plan
 
 
@@ -85,6 +90,19 @@ class TestSubresourceRoutes(unittest.TestCase):
                 self.assertEqual(res.status_code, 201)
                 self.assertEqual(client.patch("/orders/1002", json={"customer_id": 1}).status_code, 200)
                 self.assertEqual(client.patch("/orders/1002", json={"status": "shipped"}).status_code, 200)
+
+    def test_declared_fk_wins_over_name_based_guess(self):
+        accounts = infer_schema_from_records([{"id": 7, "name": "Acme"}], resource_name="account")
+        customers = infer_schema_from_records([{"customer_id": 1, "name": "Alice"}], resource_name="customer")
+        orders = infer_schema_from_records([{"order_id": 1, "customer_id": 7, "total": 5.0}], resource_name="order")
+        orders.foreign_keys.append(ForeignKeyDef(field_name="customer_id", target_resource="account", target_field="id"))
+        infer_multi_table_relationships([accounts, customers, orders])
+        self.assertEqual(len(orders.foreign_keys), 2)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plan = create_api_plan([orders, accounts, customers], auth_enabled=False)
+            client = TestClient(self._load_app(plan, tmpdir)[0])
+            self.assertEqual(client.post("/orders", json={"customer_id": 7, "total": 1.0}).status_code, 201)
+            self.assertEqual(client.post("/orders", json={"customer_id": 1, "total": 1.0}).status_code, 422)
 
     def test_subresource_404_for_missing_parent(self):
         with tempfile.TemporaryDirectory() as tmpdir:
