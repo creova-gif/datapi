@@ -104,6 +104,16 @@ class TestSubresourceRoutes(unittest.TestCase):
             self.assertEqual(client.post("/orders", json={"customer_id": 7, "total": 1.0}).status_code, 201)
             self.assertEqual(client.post("/orders", json={"customer_id": 1, "total": 1.0}).status_code, 422)
 
+    def test_implicit_pk_reference_uses_parent_primary_key(self):
+        customers = infer_schema_from_records([{"customer_id": 1, "name": "Alice"}], resource_name="customer")
+        orders = infer_schema_from_records([{"order_id": 1, "customer_id": 1, "total": 5.0}], resource_name="order")
+        orders.foreign_keys.append(ForeignKeyDef(field_name="customer_id", target_resource="customer", target_field="id"))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plan = create_api_plan([orders, customers], auth_enabled=False)
+            client = TestClient(self._load_app(plan, tmpdir)[0])
+            self.assertEqual(client.post("/orders", json={"customer_id": 1, "total": 1.0}).status_code, 201)
+            self.assertEqual(client.post("/orders", json={"customer_id": 999, "total": 1.0}).status_code, 422)
+
     def test_subresource_404_for_missing_parent(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             schemas = infer_from_directory(self._make_fixture_dir(tmpdir))

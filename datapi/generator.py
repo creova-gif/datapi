@@ -930,7 +930,8 @@ def _fk_check_helper(schema: SchemaDef, plan: APIPlan) -> str:
         return ""
     checks = []
     for fk, parent in refs:
-        if fk.target_field == (parent.primary_key or "id"):
+        # Introspection falls back to "id" when REFERENCES names no column; that means the parent's primary key.
+        if fk.target_field == (parent.primary_key or "id") or fk.target_field not in {f.name for f in parent.fields}:
             missing = f"str(value) not in db_{parent.plural_name}"
         else:
             missing = (
