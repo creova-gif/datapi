@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`/healthz` in multi-resource services**: generated services built from a
+  directory or multi-table database reported only the first resource's row
+  count. `records_count` is now the total across all resources, and a new
+  `resources` map gives the count per resource.
+
 ### Added
 - **Self-benchmark harness (`datapi benchmark`)**: new stdlib
   `datapi/benchmark.py` measures the full pipeline on synthetic

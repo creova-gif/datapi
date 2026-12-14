@@ -45,6 +45,17 @@ class TestGeneratorProtocol(unittest.TestCase):
         exec(compile(code, "app_main_test", "exec"), mod)
         return mod["app"], code
 
+    def test_healthz_counts_every_resource(self):
+        gadgets = infer_schema_from_records(
+            [{"id": 1, "name": "Gadget One"}, {"id": 2, "name": "Gadget Two"}],
+            resource_name="gadget",
+        )
+        plan = create_api_plan(self.schema, auth_enabled=False, additional_schemas=[gadgets])
+        app, _ = self._generate_and_load_app(plan)
+        data = TestClient(app).get("/healthz").json()
+        self.assertEqual(data["resources"], {self.schema.plural_name: 5, gadgets.plural_name: 2})
+        self.assertEqual(data["records_count"], 7)
+
     def test_ast_parse_and_syntax_validation(self):
         plan = create_api_plan(self.schema, intent="Generate complete API", auth_enabled=True)
         with tempfile.TemporaryDirectory() as tmpdir:
