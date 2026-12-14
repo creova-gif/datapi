@@ -9,7 +9,7 @@ import pprint
 import random
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 from datapi.analytics import generate_duckdb_analytics_code
 from datapi.planner import APIPlan
 from datapi.infer import FieldDef, SchemaDef
@@ -900,6 +900,64 @@ def generate_openapi_spec(plan: APIPlan) -> Dict[str, Any]:
     return spec
 
 
+def _fk_target_is_known(fk: Any, parent: SchemaDef) -> bool:
+    """Whether the generated store can verify `fk`: its target is a parent field, or introspection's "id" fallback."""
+    names = {f.name for f in parent.fields}
+    return fk.target_field in names or fk.target_field == (parent.primary_key or "id") or fk.target_field == "id"
+
+
+def _fk_references(schema: SchemaDef, plan: APIPlan) -> List[Tuple[Any, SchemaDef]]:
+    """Foreign keys of `schema` whose target resource is part of this plan.
+
+    One reference per column: introspected (declared) keys come before name-based guesses, so the first wins.
+    """
+    refs = []
+    seen = set()
+    for fk in getattr(schema, "foreign_keys", []) or []:
+        if fk.field_name in seen:
+            continue
+        parent = next((p for p in plan.all_schemas if p.resource_name == fk.target_resource), None)
+        if parent is not None and _fk_target_is_known(fk, parent):
+            seen.add(fk.field_name)
+            refs.append((fk, parent))
+    return refs
+
+
+def _fk_check_call(schema: SchemaDef, plan: APIPlan, record_expr: str) -> str:
+    if not _fk_references(schema, plan):
+        return ""
+    return f"    _check_{schema.resource_name}_references({record_expr})\n"
+
+
+def _fk_check_helper(schema: SchemaDef, plan: APIPlan) -> str:
+    """Emit a guard that rejects writes pointing at a parent row that does not exist."""
+    refs = _fk_references(schema, plan)
+    if not refs:
+        return ""
+    checks = []
+    for fk, parent in refs:
+        # Introspection falls back to "id" when REFERENCES names no column; that means the parent's primary key.
+        if fk.target_field == (parent.primary_key or "id") or fk.target_field not in {f.name for f in parent.fields}:
+            missing = f"str(value) not in db_{parent.plural_name}"
+        else:
+            missing = (
+                f'not any(str(row.get("{fk.target_field}")) == str(value) '
+                f"for row in db_{parent.plural_name}.values())"
+            )
+        checks.append(f'''    value = record.get("{fk.field_name}")
+    if value is not None and {missing}:
+        raise HTTPException(
+            status_code=422,
+            detail="{fk.field_name} does not match any existing {parent.resource_name}",
+        )''')
+    body = "\n".join(checks)
+    return f'''
+
+def _check_{schema.resource_name}_references(record: Dict[str, Any]) -> None:
+{body}
+'''
+
+
 def generate_fastapi_code(plan: APIPlan) -> str:
     schema = plan.schema
     res_title = schema.resource_name.capitalize()
@@ -1344,7 +1402,7 @@ def create_{schema.resource_name}(
             else:
                 IDEMPOTENCY_CACHE.pop(idempotency_key, None)
 
-{id_gen_logic}
+{_fk_check_call(schema, plan, "payload.model_dump()")}{id_gen_logic}
     record = payload.model_dump()
     record["{pk}"] = new_id
     db[str(new_id)] = record
@@ -1371,7 +1429,7 @@ def update_{schema.resource_name}({pk}: str, payload: {res_title}Update):
 
     existing = db[{pk}]
     updates = payload.model_dump(exclude_unset=True)
-    existing.update(updates)
+{_fk_check_call(schema, plan, "updates")}    existing.update(updates)
     db[{pk}] = existing
     return existing
 '''
@@ -1597,7 +1655,7 @@ def create_{s_res}(
             else:
                 IDEMPOTENCY_CACHE.pop(idempotency_key, None)
 
-{s_id_gen}
+{_fk_check_call(s, plan, "payload.model_dump()")}{s_id_gen}
     record = payload.model_dump()
     record["{s_pk}"] = new_id
     db_{s_plural}[str(new_id)] = record
@@ -1624,7 +1682,7 @@ def update_{s_res}({s_pk}: str, payload: {s_title}Update):
 
     existing = db_{s_plural}[{s_pk}]
     updates = payload.model_dump(exclude_unset=True)
-    existing.update(updates)
+{_fk_check_call(s, plan, "updates")}    existing.update(updates)
     db_{s_plural}[{s_pk}] = existing
     return existing
 '''
@@ -1687,6 +1745,10 @@ def list_{child.plural_name}_for_{parent.resource_name}(
         "pagination": {{"total": total, "limit": limit, "offset": offset, "has_more": has_more}},
     }}
 '''
+
+    if plan.allow_create or plan.allow_update:
+        for s in plan.all_schemas:
+            code += _fk_check_helper(s, plan)
 
     code += "\n\n" + generate_duckdb_analytics_code(plan)
 
