@@ -394,7 +394,7 @@ export class {res_title}Client {{
   }}
 
   /** Health probe check */
-  async health(): Promise<{{ status: string; records_count: number }}> {{
+  async health(): Promise<{{ status: string; records_count: number; resources: Record<string, number> }}> {{
     return this.request("/healthz");
   }}
 

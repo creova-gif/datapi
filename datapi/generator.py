@@ -949,6 +949,8 @@ def generate_fastapi_code(plan: APIPlan) -> str:
 
     seed_json = pprint.pformat(json.loads(json.dumps(records, default=str)), indent=4, sort_dicts=False)
 
+    health_counts = ", ".join(f'"{s.plural_name}": len(db_{s.plural_name})' for s in plan.all_schemas)
+
     # Storage backend block
     storage_imports = ""
     if plan.db_backend == "sqlite":
@@ -1197,7 +1199,8 @@ IDEMPOTENCY_TTL_SECONDS = 300
 
 @app.get("/healthz", tags=["System"])
 def health_check():
-    return {{"status": "healthy", "service": "{schema.resource_name}-api", "records_count": len(db)}}
+    resources = {{{health_counts}}}
+    return {{"status": "healthy", "service": "{schema.resource_name}-api", "records_count": sum(resources.values()), "resources": resources}}
 
 
 # --- Resource Endpoints ---
@@ -1691,6 +1694,7 @@ def list_{child.plural_name}_for_{parent.resource_name}(
 
 
 def generate_tests(plan: APIPlan) -> str:
+    health_resources = "{" + ", ".join(repr(s.plural_name) for s in plan.all_schemas) + "}"
     schema = plan.schema
     pk = schema.primary_key or "id"
 
@@ -1751,7 +1755,8 @@ def test_health_check():
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "healthy"
-    assert "records_count" in data
+    assert data["records_count"] == sum(data["resources"].values())
+    assert set(data["resources"]) == {health_resources}
 
 
 def test_list_{schema.plural_name}():
