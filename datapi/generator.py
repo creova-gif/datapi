@@ -900,6 +900,12 @@ def generate_openapi_spec(plan: APIPlan) -> Dict[str, Any]:
     return spec
 
 
+def _fk_target_is_known(fk: Any, parent: SchemaDef) -> bool:
+    """Whether the generated store can verify `fk`: its target is a parent field, or introspection's "id" fallback."""
+    names = {f.name for f in parent.fields}
+    return fk.target_field in names or fk.target_field == (parent.primary_key or "id") or fk.target_field == "id"
+
+
 def _fk_references(schema: SchemaDef, plan: APIPlan) -> List[Tuple[Any, SchemaDef]]:
     """Foreign keys of `schema` whose target resource is part of this plan.
 
@@ -911,7 +917,7 @@ def _fk_references(schema: SchemaDef, plan: APIPlan) -> List[Tuple[Any, SchemaDe
         if fk.field_name in seen:
             continue
         parent = next((p for p in plan.all_schemas if p.resource_name == fk.target_resource), None)
-        if parent is not None:
+        if parent is not None and _fk_target_is_known(fk, parent):
             seen.add(fk.field_name)
             refs.append((fk, parent))
     return refs
