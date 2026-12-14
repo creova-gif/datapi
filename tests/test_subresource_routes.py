@@ -6,6 +6,7 @@ and auth enforcement when --auth is enabled.
 """
 
 import ast
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -60,6 +61,30 @@ class TestSubresourceRoutes(unittest.TestCase):
             )
             self.assertIn("pagination", body)
             self.assertEqual(body["pagination"]["total"], 2)
+
+    def test_writes_reject_unknown_parent(self):
+        for backend in ("memory", "sqlite"):
+            with self.subTest(backend=backend), tempfile.TemporaryDirectory() as tmpdir:
+                os.environ["DATABASE_PATH"] = str(Path(tmpdir) / "data.db")
+                schemas = infer_from_directory(self._make_fixture_dir(tmpdir))
+                plan = create_api_plan(schemas, auth_enabled=False, db_backend=backend)
+                app, _ = self._load_app(plan, tmpdir)
+                client = TestClient(app)
+                order = {"customer_id": 999, "total": 5.0, "status": "pending"}
+
+                res = client.post("/orders", json=order)
+                self.assertEqual(res.status_code, 422)
+                self.assertEqual(res.headers["content-type"], "application/problem+json")
+                self.assertEqual(client.get("/orders").json()["total"], 3)
+
+                res = client.patch("/orders/1001", json={"customer_id": 999})
+                self.assertEqual(res.status_code, 422)
+                self.assertEqual(client.get("/orders/1001").json()["customer_id"], 1)
+
+                res = client.post("/orders", json={**order, "customer_id": 2})
+                self.assertEqual(res.status_code, 201)
+                self.assertEqual(client.patch("/orders/1002", json={"customer_id": 1}).status_code, 200)
+                self.assertEqual(client.patch("/orders/1002", json={"status": "shipped"}).status_code, 200)
 
     def test_subresource_404_for_missing_parent(self):
         with tempfile.TemporaryDirectory() as tmpdir:
