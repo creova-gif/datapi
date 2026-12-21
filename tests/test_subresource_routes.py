@@ -6,6 +6,7 @@ and auth enforcement when --auth is enabled.
 """
 
 import ast
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +14,12 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from datapi.generator import generate_project
-from datapi.infer import infer_from_directory
+from datapi.infer import (
+    ForeignKeyDef,
+    infer_from_directory,
+    infer_multi_table_relationships,
+    infer_schema_from_records,
+)
 from datapi.planner import create_api_plan
 
 
@@ -60,6 +66,63 @@ class TestSubresourceRoutes(unittest.TestCase):
             )
             self.assertIn("pagination", body)
             self.assertEqual(body["pagination"]["total"], 2)
+
+    def test_writes_reject_unknown_parent(self):
+        for backend in ("memory", "sqlite"):
+            with self.subTest(backend=backend), tempfile.TemporaryDirectory() as tmpdir:
+                os.environ["DATABASE_PATH"] = str(Path(tmpdir) / "data.db")
+                schemas = infer_from_directory(self._make_fixture_dir(tmpdir))
+                plan = create_api_plan(schemas, auth_enabled=False, db_backend=backend)
+                app, _ = self._load_app(plan, tmpdir)
+                client = TestClient(app)
+                order = {"customer_id": 999, "total": 5.0, "status": "pending"}
+
+                res = client.post("/orders", json=order)
+                self.assertEqual(res.status_code, 422)
+                self.assertEqual(res.headers["content-type"], "application/problem+json")
+                self.assertEqual(client.get("/orders").json()["total"], 3)
+
+                res = client.patch("/orders/1001", json={"customer_id": 999})
+                self.assertEqual(res.status_code, 422)
+                self.assertEqual(client.get("/orders/1001").json()["customer_id"], 1)
+
+                res = client.post("/orders", json={**order, "customer_id": 2})
+                self.assertEqual(res.status_code, 201)
+                self.assertEqual(client.patch("/orders/1002", json={"customer_id": 1}).status_code, 200)
+                self.assertEqual(client.patch("/orders/1002", json={"status": "shipped"}).status_code, 200)
+
+    def test_declared_fk_wins_over_name_based_guess(self):
+        accounts = infer_schema_from_records([{"id": 7, "name": "Acme"}], resource_name="account")
+        customers = infer_schema_from_records([{"customer_id": 1, "name": "Alice"}], resource_name="customer")
+        orders = infer_schema_from_records([{"order_id": 1, "customer_id": 7, "total": 5.0}], resource_name="order")
+        orders.foreign_keys.append(ForeignKeyDef(field_name="customer_id", target_resource="account", target_field="id"))
+        infer_multi_table_relationships([accounts, customers, orders])
+        self.assertEqual(len(orders.foreign_keys), 2)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plan = create_api_plan([orders, accounts, customers], auth_enabled=False)
+            client = TestClient(self._load_app(plan, tmpdir)[0])
+            self.assertEqual(client.post("/orders", json={"customer_id": 7, "total": 1.0}).status_code, 201)
+            self.assertEqual(client.post("/orders", json={"customer_id": 1, "total": 1.0}).status_code, 422)
+
+    def test_implicit_pk_reference_uses_parent_primary_key(self):
+        customers = infer_schema_from_records([{"customer_id": 1, "name": "Alice"}], resource_name="customer")
+        orders = infer_schema_from_records([{"order_id": 1, "customer_id": 1, "total": 5.0}], resource_name="order")
+        orders.foreign_keys.append(ForeignKeyDef(field_name="customer_id", target_resource="customer", target_field="id"))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plan = create_api_plan([orders, customers], auth_enabled=False)
+            client = TestClient(self._load_app(plan, tmpdir)[0])
+            self.assertEqual(client.post("/orders", json={"customer_id": 1, "total": 1.0}).status_code, 201)
+            self.assertEqual(client.post("/orders", json={"customer_id": 999, "total": 1.0}).status_code, 422)
+
+    def test_unknown_target_column_is_not_checked_against_primary_key(self):
+        customers = infer_schema_from_records([{"customer_id": 1, "name": "Alice"}], resource_name="customer")
+        orders = infer_schema_from_records([{"order_id": 1, "customer_ref": "x", "total": 5.0}], resource_name="order")
+        orders.foreign_keys.append(ForeignKeyDef(field_name="customer_ref", target_resource="customer", target_field="legacy_code"))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plan = create_api_plan([orders, customers], auth_enabled=False)
+            app, code = self._load_app(plan, tmpdir)
+            self.assertNotIn("_check_order_references", code)
+            self.assertEqual(TestClient(app).post("/orders", json={"customer_ref": "1", "total": 1.0}).status_code, 201)
 
     def test_subresource_404_for_missing_parent(self):
         with tempfile.TemporaryDirectory() as tmpdir:

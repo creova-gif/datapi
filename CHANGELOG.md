@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Foreign keys checked on write**: generated services accepted a create or
+  update whose foreign key pointed at a parent that does not exist (for
+  example an order for `customer_id: 999`). `POST` and `PATCH` now return 422
+  `application/problem+json` and nothing is written.
 - **`/healthz` in multi-resource services**: generated services built from a
   directory or multi-table database reported only the first resource's row
   count. `records_count` is now the total across all resources, and a new
