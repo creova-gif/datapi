@@ -154,7 +154,7 @@ Architectural decisions are formally recorded in [ADR 0001: Deterministic Code G
 | Layer | Technology | Scope |
 | :--- | :--- | :--- |
 | **Compiler Core** | Python 3.10–3.13 Standard Library (`csv`, `json`, `sqlite3`, `ast`, `http.server`) | `datapi` CLI (`dependencies = []`) |
-| **Columnar / Parquet Extra** | DuckDB `>=1.0.0` (with stdlib SQLite window-function fallback) | Optional `pip install "datapi[analytics]"` |
+| **Columnar / Parquet Extra** | DuckDB `>=1.0.0` (with stdlib SQLite window-function fallback) | Optional `pip install "datapi-cli[analytics]"` |
 | **Generated Service Runtime** | FastAPI `>=0.110`, Pydantic v2 `>=2.7`, Uvicorn `>=0.29`, OpenAPI `3.1.0` | Emitted into target `requirements.txt` |
 | **Generated Client SDKs** | TypeScript (`fetch` + `AbortSignal`) & Python (`urllib.request`) | Emitted into `sdk/client.ts` & `sdk/client.py` |
 | **Generated Infrastructure** | Docker (`python:3.12-slim` non-root), Terraform `>=1.5` (GCP Cloud Run v2, AWS App Runner), Fly.io | Emitted by `generate` and `deploy` |
